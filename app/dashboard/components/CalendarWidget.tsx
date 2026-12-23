@@ -222,6 +222,7 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
       data?.forEach(row => {
         try {
           const arr = JSON.parse(row.value || "[]")
+          if (!Array.isArray(arr)) return
           if (row.key.includes("yearly")) setYearlyEvents(arr)
           else setWeeklyEvents(arr)
         } catch { /* ignore */ }
