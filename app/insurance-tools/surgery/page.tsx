@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useMemo, useCallback } from 'react'
+import { AlertTriangle, ChevronDown, Search, X } from 'lucide-react'
+import Modal from '../../components/Modal'
 import { SURGERY_DB } from '../../../lib/insurance/surgery-db'
 import {
   N_SURGERY_BODY_PARTS,
@@ -9,9 +11,9 @@ import {
   N_SURGERY_DISEASE_DETAILS,
   findNSurgeryCoverages,
   getCoverageBodyParts,
-  getCoverageDisplayAmount,
   getNSurgeryDiseaseDetailsForItem,
   matchesNSurgeryText,
+  needsCauseDisease,
 } from '../../../lib/insurance/n-surgery-db'
 import {
   SURGERY_FIELD_QUICK_TERMS,
@@ -20,7 +22,7 @@ import {
   matchesSurgeryFieldGuide,
 } from '../../../lib/insurance/surgery-field-search'
 import type { SurgeryItem, SurgeryAmounts } from '../../../lib/insurance/types'
-import type { NSurgeryBodyPartKey, NSurgeryCompany, NSurgeryCoverage } from '../../../lib/insurance/n-surgery-db'
+import type { NSurgeryCompany, NSurgeryCoverage, NSurgeryMatch } from '../../../lib/insurance/n-surgery-db'
 
 // ─────────────────────────────────────────────────────────
 // 타입 확장 (상급종합병원 질병수술비 추가)
@@ -41,28 +43,19 @@ const DEFAULT_AMOUNTS: ExtendedSurgeryAmounts = {
   disease: 30, diseaseHospital: 50,
 }
 
-const TYPE_COLORS: Record<number, { bg: string; text: string; border: string; badge: string }> = {
-  1: { bg: 'bg-blue-50',   text: 'text-blue-700',   border: 'border-blue-200',  badge: 'bg-blue-100 text-blue-700' },
-  2: { bg: 'bg-green-50',  text: 'text-green-700',  border: 'border-green-200', badge: 'bg-green-100 text-green-700' },
-  3: { bg: 'bg-yellow-50', text: 'text-yellow-700', border: 'border-yellow-200',badge: 'bg-yellow-100 text-yellow-700' },
-  4: { bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200',badge: 'bg-orange-100 text-orange-700' },
-  5: { bg: 'bg-pink-50',   text: 'text-pink-700',   border: 'border-pink-200',  badge: 'bg-pink-100 text-pink-700' },
-}
-const CANCER_COLOR = { bg: 'bg-red-50', text: 'text-red-700', border: 'border-red-200', badge: 'bg-red-100 text-red-700' }
-
 const CATEGORIES = [
   { key: 'all',            label: '전체' },
-  { key: 'eye',            label: '👁 눈·안과' },
-  { key: 'digestive',      label: '🫁 소화기' },
-  { key: 'cardiovascular', label: '❤️ 심장·혈관' },
-  { key: 'musculoskeletal',label: '🦴 근골격' },
-  { key: 'respiratory',    label: '👂 호흡기·귀코목' },
-  { key: 'neurological',   label: '🧠 뇌·신경' },
-  { key: 'urogenital',     label: '🫀 비뇨·생식' },
+  { key: 'eye',            label: '눈·안과' },
+  { key: 'digestive',      label: '소화기' },
+  { key: 'cardiovascular', label: '심장·혈관' },
+  { key: 'musculoskeletal',label: '근골격' },
+  { key: 'respiratory',    label: '호흡기·귀코목' },
+  { key: 'neurological',   label: '뇌·신경' },
+  { key: 'urogenital',     label: '비뇨·생식' },
   { key: 'skin_breast',    label: '유방·피부' },
   { key: 'endocrine',      label: '갑상선·내분비' },
   { key: 'ear',            label: '청각기(귀)' },
-  { key: 'cancer',         label: '🎗 암 수술' },
+  { key: 'cancer',         label: '암 수술' },
 ]
 
 const CHIOGOL_DATA = [
@@ -151,16 +144,16 @@ function fmoney(v: number): string {
   return `${v.toLocaleString()}만원`
 }
 
-/** productName에서 'N대' 레이블 추출. e.g. '119대 질병수술비' → '119대' */
-function getProductNLabel(productName: string): string {
-  const match = productName.match(/(\d+)대/)
-  return match ? `${match[1]}대` : 'N대'
+/** 상품명에서 'N대' 표시를 뽑는다. 상품이 둘이면 '112대·116대' */
+function getNLabel(coverages: NSurgeryCoverage[]): string {
+  return [...new Set(coverages.map(c => c.productName.match(/(\d+)대/)?.[0] ?? 'N대'))].join('·')
 }
 
 /** groupName에서 짧은 레이블. e.g. '49대질병' → '49대', '5대/22대/62대' → '5대' */
 function getGroupShortLabel(groupName: string): string {
   const match = groupName.match(/^(\d+대)/)
-  return match ? match[1] : groupName
+  // '112대 I'과 '112대 III/IV'처럼 뒤가 다르면 그대로 둔다
+  return match && !/ [IVX]/.test(groupName) ? match[1] : groupName
 }
 
 /** 데이터 미등록 회사인지 여부 (note에 '이미지 자료 확인' 포함) */
@@ -184,12 +177,6 @@ function calcPayout(item: SurgeryItem, amounts: ExtendedSurgeryAmounts) {
   }
 }
 
-function highlight(text: string, q: string): string {
-  if (!q) return text
-  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return text.replace(new RegExp(`(${escaped})`, 'gi'), '<mark class="bg-yellow-200 rounded px-0.5">$1</mark>')
-}
-
 function matchItemByTerm(item: SurgeryItem, term: string): boolean {
   const ql = term.toLowerCase()
   return (
@@ -210,21 +197,28 @@ function matchItem(item: SurgeryItem, q: string): boolean {
 // ─────────────────────────────────────────────────────────
 // 메인 페이지
 // ─────────────────────────────────────────────────────────
+type Popup = 'terms' | 'chiogol' | 'companies' | { image: string; title: string } | { company: NSurgeryCompany } | null
+
+const AMOUNT_FIELDS: { key: keyof ExtendedSurgeryAmounts; label: string }[] = [
+  { key: 'type1', label: '1종' },
+  { key: 'type2', label: '2종' },
+  { key: 'type3', label: '3종' },
+  { key: 'type4', label: '4종' },
+  { key: 'type5', label: '5종' },
+  { key: 'disease', label: '질병수술' },
+  { key: 'diseaseHospital', label: '상급병원' },
+]
+
 export default function SurgeryPage() {
-  const [inputQuery, setInputQuery]   = useState('')   // 입력 중인 검색어
-  const [query, setQuery]             = useState('')   // 실제 적용된 검색어 (조회 버튼으로 확정)
+  const [query, setQuery]             = useState('')
   const [category, setCategory]       = useState('all')
   const [typeFilter, setTypeFilter]   = useState<number | 'cancer' | null>(null)
   const [amounts, setAmounts]         = useState<ExtendedSurgeryAmounts>(DEFAULT_AMOUNTS)
-  const [showChiogol, setShowChiogol] = useState(false)
-  const [showSurgeryTerms, setShowSurgeryTerms] = useState(false)
-  const [selectedReferenceImage, setSelectedReferenceImage] = useState<{ title: string; image: string } | null>(null)
-  const [acOpen, setAcOpen]           = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)  // 휴대폰에서만 접고 편다
+  const [popup, setPopup]             = useState<Popup>(null)
   const [selectedCompany, setSelectedCompany] = useState<NSurgeryCompany | 'all'>('all')
   // 회사별 그룹별 가입금액 Record<groupName, 만원>
   const [nSurgeryAmountsByGroup, setNSurgeryAmountsByGroup] = useState<Record<string, number>>({})
-  const [showCompanyPicker, setShowCompanyPicker] = useState(false)
-  const [nSurgeryModalCompany, setNSurgeryModalCompany] = useState<NSurgeryCompany | null>(null)
 
   // 선택 회사의 그룹 목록
   const selectedCompanyGroups = useMemo(() => {
@@ -232,39 +226,13 @@ export default function SurgeryPage() {
     return N_SURGERY_COVERAGES.filter(c => c.company === selectedCompany)
   }, [selectedCompany])
 
-  // 전체 N대 기본 fallback (그룹 미지정 시)
-  const nSurgeryAmount = useMemo(() => {
-    const vals = Object.values(nSurgeryAmountsByGroup)
-    return vals.length > 0 ? Math.max(...vals) : 100
-  }, [nSurgeryAmountsByGroup])
-
+  // 등록된 금액이 있으면 그 금액으로 시작하고, 없으면 비워 둔다(금액 미등록)
   const handleCompanySelect = useCallback((company: NSurgeryCompany | 'all') => {
     setSelectedCompany(company)
-    if (company !== 'all') {
-      const groups = N_SURGERY_COVERAGES.filter(c => c.company === company)
-      const initial: Record<string, number> = {}
-      // baseAmount가 있으면 우선 사용 (DB손해보험 20대=2000만 등 실제 지급 기준)
-      // 없으면 이전에 입력한 값 유지, 그것도 없으면 0
-      groups.forEach(g => {
-        initial[g.groupName] = g.baseAmount ?? nSurgeryAmountsByGroup[g.groupName] ?? 0
-      })
-      setNSurgeryAmountsByGroup(initial)
-    } else {
-      setNSurgeryAmountsByGroup({})
-    }
-  }, [nSurgeryAmountsByGroup])
-
-  // 조회 실행
-  const handleSearch = useCallback(() => {
-    setQuery(inputQuery)
-    setAcOpen(false)
-  }, [inputQuery])
-
-  // 자동완성 후보 (inputQuery 기준 — 타이핑 중 실시간)
-  const acItems = useMemo(() => {
-    if (!inputQuery || inputQuery.length < 1) return []
-    return SURGERY_DB.filter(item => matchItem(item, inputQuery)).slice(0, 10)
-  }, [inputQuery])
+    setNSurgeryAmountsByGroup(Object.fromEntries(
+      N_SURGERY_COVERAGES.flatMap(g => g.company === company && g.baseAmount != null ? [[g.groupName, g.baseAmount]] : [])
+    ))
+  }, [])
 
   // 필터링 결과
   const filtered = useMemo(() => {
@@ -284,829 +252,308 @@ export default function SurgeryPage() {
     return query ? SURGERY_FIELD_SEARCH_GUIDES.filter(guide => matchesSurgeryFieldGuide(guide, query)) : []
   }, [query])
 
-  const handleAmountChange = useCallback((key: keyof ExtendedSurgeryAmounts, val: string) => {
-    setAmounts(prev => ({ ...prev, [key]: Number(val) || 0 }))
-  }, [])
-
-  const handleCategoryClick = useCallback((key: string) => {
-    setCategory(key)
-    setTypeFilter(null)
+  const resetAll = () => {
+    setAmounts(DEFAULT_AMOUNTS)
     setQuery('')
-    setInputQuery('')
-  }, [])
-
-  const handleTypeClick = useCallback((t: number | 'cancer') => {
-    setTypeFilter(prev => prev === t ? null : t)
     setCategory('all')
-    setQuery('')
-    setInputQuery('')
-  }, [])
+    setTypeFilter(null)
+    setSelectedCompany('all')
+    setNSurgeryAmountsByGroup({})
+  }
 
   const normalItems = filtered.filter(x => !x.is_cancer)
   const cancerItems = filtered.filter(x => x.is_cancer)
+  const popupCompany = popup && typeof popup === 'object' && 'company' in popup ? popup.company : null
+  const popupImage = popup && typeof popup === 'object' && 'image' in popup ? popup : null
 
-  const modalCoverages = useMemo(() => {
-    if (!nSurgeryModalCompany) return []
-    return N_SURGERY_COVERAGES.filter(c => c.company === nSurgeryModalCompany)
-  }, [nSurgeryModalCompany])
-
-  const modalDiseaseDetails = useMemo(() => {
-    if (!nSurgeryModalCompany) return []
-    return N_SURGERY_DISEASE_DETAILS.filter(d => d.company === nSurgeryModalCompany)
-  }, [nSurgeryModalCompany])
+  const renderCard = (item: SurgeryItem) => (
+    <SurgeryCard
+      key={item.id}
+      item={item}
+      amounts={amounts}
+      query={query}
+      selectedCompany={selectedCompany}
+      nSurgeryAmountsByGroup={nSurgeryAmountsByGroup}
+    />
+  )
 
   return (
-    <div className="surgery-tool-page min-h-screen bg-[#eef3ff]">
-
-      {/* ── 헤더 ── */}
-      <div className="px-4 pt-6 pb-4 lg:px-8">
-        <div className="max-w-[1500px] mx-auto rounded-3xl bg-white p-5 lg:p-6 shadow-sm border-l-[6px] border-[#2563eb] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-black text-[#1a3a6e] tracking-tight flex items-center gap-2">
-              <span className="bg-blue-50 text-blue-600 p-2 rounded-2xl text-xl">🏥</span>
-              수술비 검색
-            </h1>
-            <p className="text-xs text-[#94a3b8] font-bold mt-1 tracking-wider">
-              종수술비 · N대수술비 · 질병수술비를 한 화면에서 확인
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setShowSurgeryTerms(true)}
-              className="text-xs font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2.5 rounded-xl transition-all active:scale-95"
-            >
-              📖 수술명 용어 정리
-            </button>
-            {SURGERY_REFERENCE_IMAGES.map((item) => (
-              <button
-                key={item.image}
-                onClick={() => setSelectedReferenceImage(item)}
-                className="text-xs font-black bg-blue-50 hover:bg-blue-100 text-blue-700 px-4 py-2.5 rounded-xl transition-all active:scale-95"
-              >
-                {item.buttonLabel}
-              </button>
-            ))}
-            <button
-              onClick={() => setShowChiogol(true)}
-              className="text-xs font-black bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl transition-all active:scale-95"
-            >
-              🦷 치조골이식 지급시기
-            </button>
-            <button
-              onClick={() => window.close()}
-              className="text-xs font-black bg-[#1a3a6e] hover:bg-[#2563eb] text-white px-4 py-2.5 rounded-xl transition-all active:scale-95"
-            >
-              창 닫기
-            </button>
-          </div>
+    <div className="im im-page">
+      <header className="im-page-head">
+        <div>
+          <h1>수술비 검색</h1>
+          <p>종수술비, N대 수술비, 질병수술비를 한 번에 확인합니다.</p>
         </div>
+        <button type="button" className="im-btn" onClick={() => window.close()}>창 닫기</button>
+      </header>
+
+      <div className="im-scroll" aria-label="참고 자료">
+        <button type="button" className="im-chip" onClick={() => setPopup('terms')}>수술명 용어 정리</button>
+        {SURGERY_REFERENCE_IMAGES.map(item => (
+          <button key={item.image} type="button" className="im-chip" onClick={() => setPopup(item)}>{item.buttonLabel}</button>
+        ))}
+        <button type="button" className="im-chip" onClick={() => setPopup('chiogol')}>치조골이식 지급시기</button>
+        <button type="button" className="im-chip" onClick={() => setPopup('companies')}>회사별 N대 목록</button>
       </div>
 
-      {/* ── 메인 2컬럼 ── */}
-      <div className="max-w-[1500px] mx-auto px-4 pb-10 lg:px-8 grid grid-cols-1 xl:grid-cols-[240px_minmax(0,1fr)] gap-6 items-start">
-
-        {/* ━━━━━━ 왼쪽 사이드바: 설정 ━━━━━━ */}
-        <div className="xl:sticky xl:top-6 flex flex-col gap-4">
-
-          {/* 종수술비 설정 */}
-          <div className="bg-white rounded-2xl shadow-sm p-5 border border-slate-100">
-            <p className="text-[10px] font-black text-blue-600 uppercase tracking-widest mb-4">종수술비 설정</p>
-            <div className="space-y-2.5">
-              {([1,2,3,4,5] as const).map(t => {
-                const col = TYPE_COLORS[t]
-                const key = `type${t}` as keyof ExtendedSurgeryAmounts
-                return (
-                  <div key={t} className="flex items-center gap-2">
-                    <label className={`text-[11px] font-black w-10 shrink-0 ${col.text}`}>{t}종</label>
-                    <div className={`flex items-center border-2 rounded-xl overflow-hidden flex-1 bg-slate-50/50 focus-within:bg-white focus-within:${col.border} transition-all`}>
-                      <input
-                        type="number" min={0}
-                        value={amounts[key] as number}
-                        onChange={e => handleAmountChange(key, e.target.value)}
-                        className="flex-1 text-right px-2 py-2 text-sm font-black bg-transparent outline-none min-w-0"
-                      />
-                      <span className="pr-2.5 text-[10px] text-slate-400 font-bold">만원</span>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div className="mt-4 pt-4 border-t border-slate-50 space-y-2.5">
-              <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2">질병수술비</p>
-              <div className="flex items-center gap-2">
-                <label className="text-[11px] font-black text-slate-500 w-10 shrink-0">일반</label>
-                <div className="flex items-center border-2 border-slate-100 rounded-xl overflow-hidden flex-1 bg-slate-50/50 focus-within:bg-white focus-within:border-slate-300 transition-all">
-                  <input
-                    type="number" min={0}
-                    value={amounts.disease}
-                    onChange={e => handleAmountChange('disease', e.target.value)}
-                    className="flex-1 text-right px-2 py-2 text-sm font-black bg-transparent outline-none min-w-0"
-                  />
-                  <span className="pr-2.5 text-[10px] text-slate-400 font-bold">만원</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-[11px] font-black text-slate-500 w-10 shrink-0">상급</label>
-                <div className="flex items-center border-2 border-slate-100 rounded-xl overflow-hidden flex-1 bg-slate-50/50 focus-within:bg-white focus-within:border-slate-300 transition-all">
-                  <input
-                    type="number" min={0}
-                    value={amounts.diseaseHospital}
-                    onChange={e => handleAmountChange('diseaseHospital', e.target.value)}
-                    className="flex-1 text-right px-2 py-2 text-sm font-black bg-transparent outline-none min-w-0"
-                  />
-                  <span className="pr-2.5 text-[10px] text-slate-400 font-bold">만원</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* N대 수술비 설정 */}
-          <div className="bg-white rounded-2xl shadow-sm p-5 border border-emerald-100">
-            <p className="text-[10px] font-black text-emerald-600 uppercase tracking-widest mb-3">N대 수술비 설정</p>
-
-            {/* 보험사 선택 */}
-            <div className="mb-3">
-              <p className="text-[10px] font-black text-slate-400 mb-1.5">보험사 선택</p>
-              <div className="flex items-center gap-1.5">
-                <select
-                  value={selectedCompany}
-                  onChange={e => handleCompanySelect(e.target.value as NSurgeryCompany | 'all')}
-                  className="flex-1 border-2 border-slate-100 rounded-xl px-2 py-2 text-[12px] font-black text-slate-700 bg-slate-50 outline-none focus:border-emerald-300 transition-all"
-                >
-                  <option value="all">전체 회사</option>
-                  {N_SURGERY_COMPANIES.map(c => {
-                    const cov = N_SURGERY_COVERAGES.filter(x => x.company === c)
-                    const nLabel = cov.length > 0 ? getProductNLabel(cov[0].productName) : ''
-                    return (
-                      <option key={c} value={c}>{c}{nLabel ? ` (${nLabel})` : ''}</option>
-                    )
-                  })}
-                </select>
-                {selectedCompany !== 'all' && (
-                  <button
-                    onClick={() => handleCompanySelect('all')}
-                    className="text-[10px] font-black text-slate-400 hover:text-slate-600 px-2 py-2 rounded-lg hover:bg-slate-100 transition-all"
-                  >✕</button>
-                )}
-              </div>
-            </div>
-
-            {/* 데이터 미등록 회사 안내 */}
-            {selectedCompany !== 'all' && isDataMissing(selectedCompanyGroups) && (
-              <div className="mb-3 rounded-xl bg-amber-50 border border-amber-200 p-3">
-                <p className="text-[11px] font-black text-amber-700 mb-1">⚠️ 세부 데이터 미등록</p>
-                <p className="text-[10px] text-amber-600 leading-relaxed font-medium">
-                  이 회사의 약관 이미지나 PDF를 전달해 주시면 정확한 그룹·코드 데이터를 바로 입력해 드립니다.
-                </p>
-                <p className="text-[10px] text-amber-500 mt-1.5 font-bold">
-                  현재는 키워드 매칭으로만 표시됩니다.
-                </p>
-              </div>
-            )}
-
-            {/* 대수별 가입금액 — 회사 선택 시 그룹별 표시 */}
-            {selectedCompany !== 'all' && selectedCompanyGroups.length > 0 && (
-              <div className="mb-3">
-                <p className="text-[10px] font-black text-slate-400 mb-2">대수별 가입금액</p>
-                <div className="space-y-2">
-                  {selectedCompanyGroups.map(g => {
-                    const shortLabel = getGroupShortLabel(g.groupName)
-                    const val = nSurgeryAmountsByGroup[g.groupName] ?? 100
-                    return (
-                      <div key={g.groupName} className="flex items-center gap-2">
-                        <label className="text-[11px] font-black text-emerald-700 shrink-0 w-14 truncate" title={g.groupName}>
-                          {shortLabel}
-                        </label>
-                        <div className="flex items-center border-2 border-emerald-100 rounded-xl overflow-hidden flex-1 bg-emerald-50/40 focus-within:bg-white focus-within:border-emerald-300 transition-all">
-                          <input
-                            type="number" min={0}
-                            value={val}
-                            onChange={e => setNSurgeryAmountsByGroup(prev => ({
-                              ...prev,
-                              [g.groupName]: Number(e.target.value) || 0,
-                            }))}
-                            className="flex-1 text-right px-2 py-1.5 text-sm font-black bg-transparent outline-none min-w-0"
-                          />
-                          <span className="pr-2 text-[10px] text-emerald-600 font-bold">만</span>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 전체 모드: 기본 가입금액 */}
-            {selectedCompany === 'all' && (
-              <div className="mb-3 flex items-center gap-2">
-                <label className="text-[11px] font-black text-slate-500 shrink-0">기본금액</label>
-                <div className="flex items-center border-2 border-emerald-100 rounded-xl overflow-hidden flex-1 bg-emerald-50/40 focus-within:bg-white focus-within:border-emerald-300 transition-all">
-                  <input
-                    type="number" min={0}
-                    defaultValue={100}
-                    onChange={e => setNSurgeryAmountsByGroup({ __default__: Number(e.target.value) || 0 })}
-                    className="flex-1 text-right px-2 py-2 text-sm font-black bg-transparent outline-none min-w-0"
-                  />
-                  <span className="pr-2.5 text-[10px] text-emerald-600 font-bold">만원</span>
-                </div>
-              </div>
-            )}
-
-            <button
-              onClick={() => setShowCompanyPicker(true)}
-              className="w-full text-[11px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-100 rounded-xl py-2.5 transition-all active:scale-[0.98]"
-            >
-              📋 회사별 N대 목록 보기 →
-            </button>
-          </div>
-
-          {/* 전체 초기화 */}
-          <button
-            onClick={() => {
-              setAmounts(DEFAULT_AMOUNTS)
-              setQuery('')
-              setInputQuery('')
-              setCategory('all')
-              setTypeFilter(null)
-              setSelectedCompany('all')
-              setNSurgeryAmountsByGroup({})
-            }}
-            className="text-[11px] font-black text-slate-400 hover:text-slate-700 border border-slate-100 hover:border-slate-300 rounded-xl py-2.5 transition-all"
-          >
-            전체 초기화
+      <div className="im-split">
+        {/* ── 가입금액 설정 ── */}
+        <section className={`im-card im-fold${settingsOpen ? ' open' : ''}`}>
+          <button type="button" className="im-fold-head" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(o => !o)}>
+            <span>
+              <b>가입금액 설정</b>
+              <small>{selectedCompany === 'all' ? 'N대 전체 회사' : selectedCompany} · 1~5종 {amounts.type1}/{amounts.type2}/{amounts.type3}/{amounts.type4}/{amounts.type5}만원</small>
+            </span>
+            <ChevronDown size={20} className="chev" />
           </button>
-        </div>
-
-        {/* ━━━━━━ 오른쪽: 검색 + 필터 + 결과 ━━━━━━ */}
-        <div>
-
-          {/* 검색창 */}
-          <div className="bg-white rounded-2xl shadow-sm p-4 border border-white mb-3">
-            <div className="flex items-center gap-2 mb-2.5">
-              <span className="text-[11px] font-black text-slate-400">예:</span>
-              {SURGERY_FIELD_QUICK_TERMS.map(hint => (
-                <button
-                  key={hint}
-                  onClick={() => { setInputQuery(hint); setQuery(hint); setAcOpen(true) }}
-                  className="text-[11px] font-bold text-blue-500 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-100 px-2 py-0.5 rounded-lg transition-all"
-                >
-                  {hint}
-                </button>
+          <div className="im-fold-body">
+            <p className="im-label">종수술비 · 질병수술비</p>
+            <div className="im-amounts">
+              {AMOUNT_FIELDS.map(f => (
+                <AmountInput key={f.key} label={f.label} value={amounts[f.key]} onChange={v => setAmounts(prev => ({ ...prev, [f.key]: v ?? 0 }))} />
               ))}
             </div>
-            <div className="relative flex gap-2">
-              <div className="relative flex-1">
-                <input
-                  value={inputQuery}
-                  onChange={e => { setInputQuery(e.target.value); setQuery(e.target.value); setAcOpen(true) }}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') { handleSearch() }
-                    if (e.key === 'Escape') setAcOpen(false)
-                  }}
-                  onFocus={() => setAcOpen(true)}
-                  placeholder="수술명 · 신체부위 · 질병코드(KCD) 검색..."
-                  className="w-full border-2 border-slate-100 focus:border-blue-500 rounded-2xl px-5 py-3.5 text-[15px] outline-none bg-slate-50/50 focus:bg-white transition-all"
+
+            <label className="im-label" htmlFor="n-company">N대 수술비 보험사</label>
+            <select id="n-company" className="im-input" value={selectedCompany} onChange={e => handleCompanySelect(e.target.value as NSurgeryCompany | 'all')}>
+              <option value="all">전체 회사</option>
+              {N_SURGERY_COMPANIES.map(c => {
+                return <option key={c} value={c}>{c} ({getNLabel(N_SURGERY_COVERAGES.filter(x => x.company === c))})</option>
+              })}
+            </select>
+
+            {selectedCompany !== 'all' && isDataMissing(selectedCompanyGroups) && (
+              <p className="im-warn">세부 약관 자료가 아직 없습니다. 지금은 병명으로만 연결되니 약관을 꼭 확인하세요.</p>
+            )}
+
+            <div className="im-amounts">
+              {selectedCompany === 'all' ? (
+                <AmountInput label="미등록 회사" value={nSurgeryAmountsByGroup.__default__} onChange={v => setNSurgeryAmountsByGroup(v == null ? {} : { __default__: v })} />
+              ) : selectedCompanyGroups.map(g => (
+                <AmountInput
+                  key={g.groupName}
+                  label={getGroupShortLabel(g.groupName)}
+                  value={nSurgeryAmountsByGroup[g.groupName]}
+                  onChange={v => setNSurgeryAmountsByGroup(prev => {
+                    const next = { ...prev }
+                    if (v == null) delete next[g.groupName]
+                    else next[g.groupName] = v
+                    return next
+                  })}
                 />
-                {/* 자동완성 */}
-                {acOpen && acItems.length > 0 && (
-                  <div className="absolute top-full left-0 right-0 mt-2 bg-white border-2 border-blue-400 rounded-2xl shadow-xl z-50 overflow-hidden max-h-80 overflow-y-auto">
-                    <div className="px-4 py-2 bg-blue-50 text-[10px] font-black text-blue-600 uppercase tracking-wider border-b border-blue-100">
-                      실시간 추천
-                    </div>
-                    {acItems.map(item => {
-                      const col = item.is_cancer ? CANCER_COLOR : TYPE_COLORS[item.type]
-                      const { total } = calcPayout(item, amounts)
-                      return (
-                        <button
-                          key={item.id}
-                          onClick={() => {
-                            setInputQuery(item.name)
-                            setQuery(item.name)
-                            setAcOpen(false)
-                            setTypeFilter(null)
-                          }}
-                          className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50 border-b border-slate-50 last:border-0 text-left transition-colors"
-                        >
-                          <div className={`w-9 h-9 rounded-xl flex flex-col items-center justify-center font-black shrink-0 ${col.badge}`}>
-                            <span className="text-sm leading-none">{item.is_cancer ? '암' : item.type}</span>
-                            <span className="text-[9px]">종</span>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <div
-                              className="font-bold text-slate-800 text-[14px] truncate"
-                              dangerouslySetInnerHTML={{ __html: highlight(item.name, inputQuery) }}
-                            />
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-mono">
-                                {item.kcd_codes[0] || 'N/A'}
-                              </span>
-                              {total > 0 && (
-                                <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                                  예상 {fmoney(total)}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                          <span className="text-slate-300">→</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* 조회 버튼 */}
-              <button
-                onClick={handleSearch}
-                className="px-6 py-3.5 rounded-2xl bg-[#1a3a6e] hover:bg-[#2D4A8A] text-white text-sm font-black transition-all active:scale-95 shrink-0 flex items-center gap-1.5"
-              >
-                <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
-                </svg>
-                조회
-              </button>
-
-              {/* 초기화 */}
-              {(query || inputQuery) && (
-                <button
-                  onClick={() => { setQuery(''); setInputQuery(''); setAcOpen(false) }}
-                  className="px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-sm font-bold transition-all active:scale-95 shrink-0"
-                >
-                  ✕
-                </button>
-              )}
+              ))}
             </div>
+            <p className="im-hint">{selectedCompany === 'all' ? '금액이 등록되지 않은 회사에 넣을 금액입니다. 비워 두면 합계에서 뺍니다.' : '빈칸은 등록된 금액이 없는 담보입니다. 고객 증권의 금액을 넣어 주세요.'}</p>
+            <button type="button" className="im-btn" onClick={resetAll}>전체 초기화</button>
           </div>
+        </section>
 
-          {matchedGuides.length > 0 && (
-            <div className="mb-4 space-y-3">
-              {matchedGuides.map(guide => (
-                <div key={guide.title} className="rounded-2xl border-2 border-amber-100 bg-amber-50/70 p-4">
-                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                    <div>
-                      <p className="text-[13px] font-black text-amber-800">현장 검색 안내 · {guide.title}</p>
-                      <p className="mt-1 text-[12px] font-bold leading-relaxed text-amber-700">{guide.note}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 lg:justify-end">
-                      {guide.searchTerms.map(term => (
-                        <button
-                          key={term}
-                          onClick={() => { setInputQuery(term); setQuery(term); setAcOpen(false) }}
-                          className="rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-amber-700 hover:bg-amber-100"
-                        >
-                          {term} 조회
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {guide.docs.map(doc => (
-                      <span key={doc} className="rounded-lg border border-amber-100 bg-white px-2 py-1 text-[10px] font-bold text-amber-700">{doc}</span>
-                    ))}
-                  </div>
-                </div>
+        {/* ── 검색 · 결과 ── */}
+        <div className="im-stack">
+          <section className="im-card">
+            <form className="im-search" onSubmit={e => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
+              <div className="im-search-box">
+                <Search size={18} aria-hidden />
+                <input
+                  className="im-input"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="수술명, 부위, 질병코드"
+                  aria-label="수술 검색"
+                  enterKeyHint="search"
+                />
+                {query && <button type="button" className="im-icon-btn" onClick={() => setQuery('')} aria-label="검색어 지우기"><X size={18} /></button>}
+              </div>
+              <button type="submit" className="im-btn primary">조회</button>
+            </form>
+            <div className="im-scroll tight">
+              {SURGERY_FIELD_QUICK_TERMS.map(hint => (
+                <button key={hint} type="button" className={`im-chip${query === hint ? ' on' : ''}`} onClick={() => setQuery(hint)}>{hint}</button>
               ))}
             </div>
-          )}
-
-          {/* 필터 탭 */}
-          <div className="flex flex-col gap-1.5 mb-4 px-1">
-
-            {/* 1줄: 수술 부위 카테고리 */}
-            <div className="flex flex-wrap gap-1.5">
-              {CATEGORIES.map(c => (
-                <button
-                  key={c.key}
-                  onClick={() => handleCategoryClick(c.key)}
-                  className={`px-3 py-1.5 rounded-xl text-[12px] font-bold border-2 transition-all active:scale-95
-                    ${category === c.key
-                      ? c.key === 'cancer'
-                        ? 'bg-red-600 text-white border-red-600'
-                        : 'bg-blue-600 text-white border-blue-600'
-                      : c.key === 'cancer'
-                        ? 'border-red-100 text-red-500 hover:bg-red-50'
-                        : 'border-slate-100 text-slate-600 hover:border-blue-200 hover:bg-blue-50'
-                    }`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-
-            {/* 2줄: 종 구분 (1종~5종 + 암수술) */}
-            <div className="flex flex-wrap gap-1.5 items-center">
-              {([1,2,3,4,5] as const).map(t => {
-                const col = TYPE_COLORS[t]
-                const isOn = typeFilter === t
-                return (
+            <div className="im-filter">
+              <select className="im-input" aria-label="수술 부위" value={category} onChange={e => { setCategory(e.target.value); setTypeFilter(null); setQuery('') }}>
+                {CATEGORIES.map(c => <option key={c.key} value={c.key}>{c.key === 'all' ? '부위 전체' : c.label}</option>)}
+              </select>
+              <div className="im-types" role="group" aria-label="수술 종류">
+                {([1, 2, 3, 4, 5, 'cancer'] as const).map(t => (
                   <button
                     key={t}
-                    onClick={() => handleTypeClick(t)}
-                    className={`px-3.5 py-1.5 rounded-xl text-[12px] font-black border-2 transition-all active:scale-95
-                      ${isOn ? `${col.bg} ${col.border} ${col.text}` : 'border-slate-100 text-slate-600 hover:bg-slate-50'}`}
-                  >
-                    {t}종
-                  </button>
-                )
-              })}
-              <button
-                onClick={() => handleTypeClick('cancer')}
-                className={`px-3.5 py-1.5 rounded-xl text-[12px] font-black border-2 transition-all active:scale-95
-                  ${typeFilter === 'cancer' ? 'bg-red-50 border-red-400 text-red-600' : 'border-slate-100 text-slate-600 hover:bg-red-50 hover:border-red-100 hover:text-red-500'}`}
-              >
-                🎗 암수술
-              </button>
-              {typeFilter !== null && (
-                <button
-                  onClick={() => setTypeFilter(null)}
-                  className="text-[10px] font-black text-slate-400 hover:text-slate-700 px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-all ml-1"
-                >✕ 해제</button>
-              )}
-            </div>
-          </div>
-
-          {/* 결과 헤더 */}
-          <div className="flex items-center justify-between px-1 mb-3">
-            <h3 className="text-sm font-black text-slate-700">
-              {typeFilter !== null
-                ? <><span className="text-blue-600">{typeFilter === 'cancer' ? '암수술' : `${typeFilter}종`}</span> 검색 결과</>
-                : query
-                  ? <>&ldquo;<span className="text-blue-600">{query}</span>&rdquo; 관련 수술</>
-                  : '전체 수술 리스트'
-              }
-              <span className="ml-2 font-medium text-slate-400 text-xs">{filtered.length}건</span>
-            </h3>
-            {selectedCompany !== 'all' && (
-              <span className="text-[11px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2.5 py-1 rounded-full">
-                {selectedCompany} 기준
-              </span>
-            )}
-          </div>
-
-          {/* 결과 목록 */}
-          {filtered.length === 0 ? (
-            <div className="bg-white rounded-2xl py-16 text-center border-2 border-dashed border-slate-200">
-              <div className="text-4xl mb-3 opacity-20">🔎</div>
-              <p className="text-slate-500 font-bold text-sm">검색 결과가 없습니다</p>
-              <p className="text-slate-400 text-xs mt-1">질병명 또는 카테고리를 다시 확인해 보세요</p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {normalItems.map(item => (
-                <SurgeryCard
-                  key={item.id}
-                  item={item}
-                  amounts={amounts}
-                  query={query}
-                  selectedCompany={selectedCompany}
-                  nSurgeryAmount={nSurgeryAmount}
-                  nSurgeryAmountsByGroup={nSurgeryAmountsByGroup}
-                />
-              ))}
-
-              {cancerItems.length > 0 && normalItems.length > 0 && (
-                <div className="relative py-6">
-                  <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                    <div className="w-full border-t-2 border-red-100" />
-                  </div>
-                  <div className="relative flex justify-center">
-                    <span className="px-4 bg-[#eef3ff] text-[11px] font-black text-red-600 flex items-center gap-2 border border-red-200 rounded-full py-1.5 shadow-sm">
-                      🎗 암 수술 (암 특약 별도 확인 권장)
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              {cancerItems.map(item => (
-                <SurgeryCard
-                  key={item.id}
-                  item={item}
-                  amounts={amounts}
-                  query={query}
-                  selectedCompany={selectedCompany}
-                  nSurgeryAmount={nSurgeryAmount}
-                  nSurgeryAmountsByGroup={nSurgeryAmountsByGroup}
-                />
-              ))}
-
-              {/* 면책 고지 */}
-              <div className="bg-amber-50/50 border-l-4 border-amber-400 p-5 rounded-r-2xl mt-4">
-                <div className="flex gap-3">
-                  <span className="text-amber-500 text-base">⚠️</span>
-                  <p className="text-xs text-amber-900 leading-relaxed font-medium">
-                    본 정보는 보험 약관의 일반적인 해석을 돕기 위한 참고 자료이며, 보험금 지급 여부는 가입하신 상품의 <strong>증권 및 특별약관</strong>에 따라 결정됩니다. 수술 시기, 보험사별 상이한 기준에 따라 차이가 발생할 수 있으니 반드시 담당 설계사나 고객센터를 통해 확정 받으시기 바랍니다.
-                  </p>
-                </div>
+                    type="button"
+                    className={typeFilter === t ? 'on' : ''}
+                    aria-pressed={typeFilter === t}
+                    onClick={() => { setTypeFilter(prev => prev === t ? null : t); setCategory('all'); setQuery('') }}
+                  >{t === 'cancer' ? '암' : `${t}종`}</button>
+                ))}
               </div>
             </div>
+          </section>
+
+          {matchedGuides.map(guide => (
+            <section key={guide.title} className="im-notice">
+              <b>{guide.title}</b>
+              <p>{guide.note}</p>
+              <div className="im-wrap">
+                {guide.searchTerms.map(term => (
+                  <button key={term} type="button" className="im-chip" onClick={() => setQuery(term)}>{term} 조회</button>
+                ))}
+              </div>
+              <p className="im-hint">필요 서류: {guide.docs.join(', ')}</p>
+            </section>
+          ))}
+
+          <div className="im-result-head">
+            <h2>{query ? `"${query}" 검색 결과` : typeFilter === 'cancer' ? '암 수술' : typeFilter ? `${typeFilter}종 수술` : category !== 'all' ? CATEGORIES.find(c => c.key === category)?.label : '전체 수술'}</h2>
+            <span>{filtered.length}건{selectedCompany !== 'all' && ` · ${selectedCompany} 기준`}</span>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="im-card im-empty">
+              <b>검색 결과가 없습니다</b>
+              <p>질병명이나 부위로 다시 검색해 보세요. 예: 백내장, 담낭, K80</p>
+            </div>
+          ) : (
+            <>
+              {normalItems.length > 0 && <div className="im-rows">{normalItems.map(renderCard)}</div>}
+              {cancerItems.length > 0 && normalItems.length > 0 && <h2 className="im-divider">암 수술 <small>암 특약은 따로 확인하세요</small></h2>}
+              {cancerItems.length > 0 && <div className="im-rows">{cancerItems.map(renderCard)}</div>}
+            </>
           )}
+
+          <p className="im-hint">
+            본 정보는 보험 약관의 일반적인 해석을 돕기 위한 참고 자료이며, 보험금 지급 여부는 가입하신 상품의 <strong>증권 및 특별약관</strong>에 따라 결정됩니다.
+            수술 시기, 보험사별 상이한 기준에 따라 차이가 발생할 수 있으니 반드시 담당 설계사나 고객센터를 통해 확정 받으시기 바랍니다.
+          </p>
         </div>
       </div>
 
-      {/* ━━━━━━ 치조골이식 팝업 ━━━━━━ */}
-      {showChiogol && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-r from-blue-700 to-indigo-800 text-white px-6 py-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-black">🦷 치조골이식 보험금</h2>
-                  <p className="text-blue-200 text-xs mt-1 font-medium">생명보험 1~3종 수술비 지급 가능 시기</p>
-                </div>
-                <button onClick={() => setShowChiogol(false)} className="bg-white/10 hover:bg-white/20 rounded-full w-8 h-8 flex items-center justify-center transition-colors">✕</button>
-              </div>
-            </div>
-            <div className="p-6">
-              <div className="rounded-2xl border border-slate-100 overflow-hidden shadow-sm">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-100">
-                      <th className="text-left py-3 px-4 text-slate-500 font-bold">생명보험사</th>
-                      <th className="text-right py-3 px-4 text-slate-500 font-bold">보험시기</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {CHIOGOL_DATA.map((row, i) => (
-                      <tr key={i} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
-                        <td className="py-3 px-4 font-black text-slate-700">{row.company}</td>
-                        <td className="py-3 px-4 text-right text-blue-600 font-mono font-bold">{row.until}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-4 p-4 bg-slate-50 rounded-2xl">
-                <p className="text-[11px] text-slate-500 text-center leading-relaxed font-medium">
-                  위 날짜 <strong>이전 가입자</strong>만 수술비(2종 등) 청구 가능합니다.
-                </p>
-              </div>
-              <button
-                onClick={() => setShowChiogol(false)}
-                className="w-full mt-4 py-3.5 bg-slate-800 text-white font-black rounded-2xl hover:bg-slate-900 transition-colors active:scale-[0.98]"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
-        </div>
+      {/* ── 팝업 ── */}
+      {popup === 'chiogol' && (
+        <Modal title="치조골이식 보험금" desc="생명보험 1~3종 수술비 지급 가능 시기" onClose={() => setPopup(null)}>
+          <table className="im-table">
+            <thead><tr><th>생명보험사</th><th>보험시기</th></tr></thead>
+            <tbody>{CHIOGOL_DATA.map(row => <tr key={row.company}><th>{row.company}</th><td>{row.until}</td></tr>)}</tbody>
+          </table>
+          <p className="im-hint">위 날짜 <strong>이전 가입자</strong>만 수술비(2종 등) 청구 가능합니다.</p>
+        </Modal>
       )}
 
-      {/* ━━━━━━ 수술비 비교 이미지 팝업 ━━━━━━ */}
-      {selectedReferenceImage && (
-        <div
-          className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[110] flex items-center justify-center p-4"
-          onClick={() => setSelectedReferenceImage(null)}
-        >
-          <div
-            className="w-full max-w-[1500px] max-h-[92vh] overflow-hidden rounded-[2rem] bg-white shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-4 bg-[#1a3a6e] px-5 py-4 text-white">
-              <div>
-                <p className="text-[11px] font-black tracking-[0.16em] text-blue-100">SURGERY REFERENCE</p>
-                <h2 className="mt-1 text-lg font-black">{selectedReferenceImage.title}</h2>
-              </div>
-              <button
-                onClick={() => setSelectedReferenceImage(null)}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-lg font-black transition hover:bg-white/20"
-                aria-label="팝업 닫기"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="max-h-[calc(92vh-76px)] overflow-auto bg-slate-100 p-3 md:p-5">
-              <img
-                src={selectedReferenceImage.image}
-                alt={selectedReferenceImage.title}
-                className="mx-auto h-auto w-full rounded-2xl bg-white object-contain shadow-sm"
-              />
-            </div>
-          </div>
-        </div>
+      {popup === 'terms' && (
+        <Modal wide title={`수술명 용어 정리 ${SURGERY_TERM_GLOSSARY.length}건`} onClose={() => setPopup(null)}>
+          <p className="im-warn">아래 용어는 상담자가 수술확인서와 약관을 해석할 때 참고하는 설명입니다. 실제 수술비 지급 여부는 보험사 약관, 수술 목적, 검사/치료 목적, 진료기록에 따라 달라질 수 있습니다.</p>
+          <dl className="im-terms">
+            {SURGERY_TERM_GLOSSARY.map(item => <div key={item.term}><dt>{item.term}</dt><dd>{item.desc}</dd></div>)}
+          </dl>
+        </Modal>
       )}
 
-      {/* ━━━━━━ 수술명 용어 정리 팝업 ━━━━━━ */}
-      {showSurgeryTerms && (
-        <div
-          className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-[120] flex items-center justify-center p-4"
-          onClick={() => setShowSurgeryTerms(false)}
-        >
-          <div
-            className="w-full max-w-5xl max-h-[88vh] overflow-hidden rounded-[2rem] bg-white shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-4 bg-gradient-to-r from-emerald-700 to-teal-800 px-5 py-4 text-white">
-              <div>
-                <p className="text-[11px] font-black tracking-[0.16em] text-emerald-100">SURGERY TERM GUIDE</p>
-                <h2 className="mt-1 text-lg font-black">수술명 용어 정리 ({SURGERY_TERM_GLOSSARY.length}건)</h2>
-              </div>
-              <button
-                onClick={() => setShowSurgeryTerms(false)}
-                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/10 text-lg font-black transition hover:bg-white/20"
-                aria-label="수술명 용어 정리 닫기"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="max-h-[calc(88vh-78px)] overflow-auto p-4 md:p-6">
-              <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-[13px] font-bold leading-6 text-amber-900">
-                아래 용어는 상담자가 수술확인서와 약관을 해석할 때 참고하는 설명입니다. 실제 수술비 지급 여부는 보험사 약관, 수술 목적, 검사/치료 목적, 진료기록에 따라 달라질 수 있습니다.
-              </div>
-              <div className="overflow-hidden rounded-2xl border border-slate-200">
-                <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
-                  <thead className="bg-slate-100 text-slate-700">
-                    <tr>
-                      <th className="w-[180px] px-4 py-3 font-black">용어</th>
-                      <th className="px-4 py-3 font-black">설명</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {SURGERY_TERM_GLOSSARY.map((item) => (
-                      <tr key={item.term} className="border-t border-slate-100 align-top">
-                        <td className="px-4 py-3 font-black text-[#1a3a6e]">{item.term}</td>
-                        <td className="px-4 py-3 font-bold leading-6 text-slate-600">{item.desc}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+      {popupImage && (
+        <Modal wide title={popupImage.title} onClose={() => setPopup(null)}>
+          <div className="im-figure">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={popupImage.image} alt={popupImage.title} />
           </div>
-        </div>
+        </Modal>
       )}
 
-      {/* ━━━━━━ 회사 선택 팝업 ━━━━━━ */}
-      {showCompanyPicker && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[105] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-2xl max-h-[86vh] overflow-hidden">
-            <div className="bg-[#1a3a6e] text-white px-6 py-5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-black">N대 수술비 회사 선택</h2>
-                  <p className="text-blue-100 text-xs mt-1 font-bold">
-                    회사를 선택하면 해당 회사 기준 N대 수술비를 결과에 표시합니다
-                  </p>
-                </div>
-                <button
-                  onClick={() => setShowCompanyPicker(false)}
-                  className="bg-white/10 hover:bg-white/20 rounded-full w-9 h-9 flex items-center justify-center transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-            <div className="p-5 overflow-y-auto max-h-[calc(86vh-92px)]">
-              <button
-                onClick={() => { setSelectedCompany('all'); setShowCompanyPicker(false) }}
-                className={`w-full rounded-2xl border-2 p-4 text-left transition-all mb-3 ${
-                  selectedCompany === 'all'
-                    ? 'border-emerald-500 bg-emerald-50'
-                    : 'border-slate-100 bg-slate-50 hover:border-emerald-200 hover:bg-white'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-black text-slate-900">전체 회사 (모두 보기)</p>
-                    <p className="text-[11px] font-bold text-slate-500 mt-1">검색 결과에서 모든 회사의 N대 담보를 비교합니다</p>
-                  </div>
-                  <span className="text-[11px] font-black text-emerald-700 bg-white border border-emerald-100 px-2.5 py-1 rounded-full">
-                    {N_SURGERY_COVERAGES.length}개 그룹
+      {popup === 'companies' && (
+        <Modal title="회사별 N대 수술비" desc="회사를 고르면 그 회사 기준으로 결과를 보여 줍니다." onClose={() => setPopup(null)}>
+          <ul className="im-people">
+            <li>
+              <span><b>전체 회사</b><small>{N_SURGERY_COVERAGES.length}개 그룹을 함께 봅니다</small></span>
+              <button type="button" className={`im-btn${selectedCompany === 'all' ? ' primary' : ''}`} onClick={() => { handleCompanySelect('all'); setPopup(null) }}>선택</button>
+            </li>
+            {N_SURGERY_COMPANIES.map(company => {
+              const groups = N_SURGERY_COVERAGES.filter(c => c.company === company)
+              return (
+                <li key={company}>
+                  <span><b>{company}</b><small>{isDataMissing(groups) ? '세부 약관 자료 없음' : `${groups.length}개 담보 그룹`}</small></span>
+                  <span className="im-wrap">
+                    <button type="button" className="im-btn" onClick={() => setPopup({ company })}>상세</button>
+                    <button type="button" className={`im-btn${selectedCompany === company ? ' primary' : ''}`} onClick={() => { handleCompanySelect(company); setPopup(null) }}>선택</button>
                   </span>
-                </div>
-              </button>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {N_SURGERY_COMPANIES.map(company => {
-                  const count = N_SURGERY_COVERAGES.filter(c => c.company === company).length
-                  const isSelected = selectedCompany === company
-                  return (
-                    <div
-                      key={company}
-                      className={`rounded-2xl border-2 p-4 transition-all ${
-                        isSelected ? 'border-emerald-500 bg-emerald-50' : 'border-slate-100 bg-white hover:border-emerald-200'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-3 mb-3">
-                        <div>
-                          <p className="text-sm font-black text-slate-900">{company}</p>
-                          <p className="text-[11px] font-bold text-slate-500 mt-0.5">{count}개 담보 그룹</p>
-                        </div>
-                        <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-1 rounded-full shrink-0">N대</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          onClick={() => { setSelectedCompany(company); setShowCompanyPicker(false) }}
-                          className="rounded-xl bg-emerald-600 px-3 py-2 text-[11px] font-black text-white hover:bg-emerald-700 transition-colors"
-                        >
-                          선택
-                        </button>
-                        <button
-                          onClick={() => { setSelectedCompany(company); setShowCompanyPicker(false); setNSurgeryModalCompany(company) }}
-                          className="rounded-xl border border-slate-100 bg-white px-3 py-2 text-[11px] font-black text-slate-600 hover:bg-slate-50 transition-colors"
-                        >
-                          상세보기
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
+                </li>
+              )
+            })}
+          </ul>
+        </Modal>
       )}
 
-      {/* ━━━━━━ 회사별 N대 상세 팝업 ━━━━━━ */}
-      {nSurgeryModalCompany && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[110] flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] shadow-2xl w-full max-w-3xl max-h-[86vh] overflow-hidden">
-            <div className="bg-gradient-to-r from-emerald-700 to-teal-800 text-white px-6 py-5">
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <h2 className="text-xl font-black">{nSurgeryModalCompany} N대 수술비 상세</h2>
-                  <p className="text-emerald-100 text-xs mt-1 font-bold">담보 그룹 · 질병명 · 코드 전체 확인</p>
-                </div>
-                <button
-                  onClick={() => setNSurgeryModalCompany(null)}
-                  className="bg-white/10 hover:bg-white/20 rounded-full w-9 h-9 flex items-center justify-center transition-colors"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-            <div className="p-5 overflow-y-auto max-h-[calc(86vh-92px)]">
-              {/* 질병 코드 상세 (N_SURGERY_DISEASE_DETAILS) */}
-              {modalDiseaseDetails.length > 0 && (
-                <div className="mb-5">
-                  <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">질병코드 상세 목록</p>
-                  <div className="space-y-2">
-                    {Array.from(new Set(modalDiseaseDetails.map(d => d.groupName))).map(groupName => {
-                      const groupItems = modalDiseaseDetails.filter(d => d.groupName === groupName)
-                      return (
-                        <div key={groupName} className="rounded-2xl border border-emerald-100 bg-emerald-50/30 overflow-hidden">
-                          <div className="px-4 py-2.5 bg-emerald-50 border-b border-emerald-100 flex items-center gap-2">
-                            <span className="text-[11px] font-black text-emerald-700">{groupName}</span>
-                            <span className="text-[10px] font-bold text-emerald-500 bg-white border border-emerald-100 px-2 py-0.5 rounded-full">{groupItems.length}개 코드</span>
-                          </div>
-                          <div className="divide-y divide-emerald-50">
-                            {groupItems.map((detail, i) => (
-                              <div key={i} className="flex items-center gap-3 px-4 py-2.5">
-                                <span className="font-mono text-[12px] font-black text-blue-600 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-lg shrink-0">{detail.code}</span>
-                                <span className="text-[12px] font-bold text-slate-700 flex-1">{detail.disease}</span>
-                                {detail.aliases && detail.aliases.length > 0 && (
-                                  <span className="text-[10px] font-bold text-slate-400">{detail.aliases.slice(0,2).join(', ')}</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
+      {popupCompany && <CompanyDetail company={popupCompany} onClose={() => setPopup('companies')} />}
+    </div>
+  )
+}
 
-              {/* 담보 그룹 목록 */}
-              <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3">담보 그룹 목록</p>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {modalCoverages.map((coverage, index) => {
-                  const amount = getCoverageDisplayAmount(coverage, nSurgeryAmount)
-                  const bodyLabels = getCoverageBodyParts(coverage)
-                    .map(key => N_SURGERY_BODY_PARTS.find(p => p.key === key)?.label)
-                    .filter(Boolean)
-                  return (
-                    <div key={`${coverage.company}-${coverage.groupName}-${index}`} className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4">
-                      <div className="flex items-start justify-between gap-3 mb-2">
-                        <div>
-                          <p className="text-[12px] font-black text-emerald-800">{coverage.groupName}</p>
-                          <p className="text-[11px] font-bold text-slate-600 mt-0.5">{coverage.productName}</p>
-                        </div>
-                        <span className="text-[12px] font-black text-white bg-emerald-600 px-2.5 py-1 rounded-lg shrink-0">{fmoney(amount)}</span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {(coverage.diseaseCodes ?? []).map(code => (
-                          <span key={code} className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-lg">{code}</span>
-                        ))}
-                        {bodyLabels.map(label => (
-                          <span key={label} className="text-[10px] font-bold text-slate-500 bg-white border border-slate-100 px-2 py-0.5 rounded-lg">{label}</span>
-                        ))}
-                      </div>
-                      {coverage.note && (
-                        <p className="text-[10px] text-slate-400 font-bold mt-2 leading-relaxed">{coverage.note}</p>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-              {modalCoverages.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-slate-200 p-8 text-center text-sm font-bold text-slate-500">
-                  표시할 N대 수술비 항목이 없습니다.
-                </div>
-              )}
-            </div>
-          </div>
+function AmountInput({ label, value, onChange }: { label: string; value?: number; onChange: (v?: number) => void }) {
+  return (
+    <label className="im-amount">
+      <span title={label}>{label}</span>
+      <input className="im-input" type="number" inputMode="numeric" min={0} placeholder="미등록" value={value ?? ''} onChange={e => onChange(e.target.value === '' ? undefined : Math.max(0, Number(e.target.value) || 0))} />
+      <i>만원</i>
+    </label>
+  )
+}
+
+/** 검색어와 같은 부분만 굵게 */
+function Mark({ text, q }: { text: string; q: string }) {
+  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
+  if (i < 0) return <>{text}</>
+  return <>{text.slice(0, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>
+}
+
+// ─────────────────────────────────────────────────────────
+// 회사별 N대 상세 팝업
+// ─────────────────────────────────────────────────────────
+function CompanyDetail({ company, onClose }: { company: NSurgeryCompany; onClose: () => void }) {
+  const coverages = N_SURGERY_COVERAGES.filter(c => c.company === company)
+  const details = N_SURGERY_DISEASE_DETAILS.filter(d => d.company === company)
+  return (
+    <Modal wide title={`${company} N대 수술비`} desc="담보 그룹, 질병명, 질병코드" onClose={onClose}>
+      <h3>담보 그룹</h3>
+      <div className="im-groups">
+        {coverages.map((coverage, i) => (
+          <CoverageBox key={`${coverage.groupName}-${i}`} coverage={coverage} amount={coverage.baseAmount} codes={(coverage.diseaseCodes ?? []).map(code => ({ code }))}>
+            <p className="im-hint">
+              {getCoverageBodyParts(coverage).map(key => N_SURGERY_BODY_PARTS.find(p => p.key === key)?.label).filter(Boolean).join(', ')}
+            </p>
+          </CoverageBox>
+        ))}
+      </div>
+      {details.length > 0 && <h3>질병코드 상세</h3>}
+      {Array.from(new Set(details.map(d => d.groupName))).map(groupName => (
+        <div key={groupName}>
+          <p className="im-label">{groupName}</p>
+          <table className="im-table">
+            <tbody>
+              {details.filter(d => d.groupName === groupName).map((d, i) => (
+                <tr key={i}><th>{d.disease}{d.aliases?.length ? <small>{d.aliases.slice(0, 2).join(', ')}</small> : null}</th><td>{d.code}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+      ))}
+    </Modal>
+  )
+}
+
+function CoverageBox({ coverage, amount, codes, children }: {
+  coverage: NSurgeryCoverage & { partial?: boolean }
+  amount?: number
+  codes: { code: string; disease?: string }[]
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="im-group">
+      <div className="im-group-head">
+        <span><b>{coverage.groupName}</b><small>{coverage.productName}</small></span>
+        <span className="amt">{amount == null ? '금액 미등록' : fmoney(amount)}{amount != null && coverage.baseAmount == null && <small>입력한 금액</small>}</span>
+      </div>
+      {codes.length > 0
+        ? <p className="im-codes">{codes.map((c, i) => <span key={i}><b>{c.code}</b>{c.disease && ` ${c.disease}`}</span>)}</p>
+        : <p className="im-hint">질병코드 자료가 없습니다. 약관 원문을 확인하세요.</p>}
+      {children}
+      {coverage.partial && codes.length > 0 && <p className="im-hint">이 수술의 질병 중 위 코드로 진단받은 때만 해당합니다.</p>}
+      {coverage.note && <p className="im-hint">{coverage.note}</p>}
     </div>
   )
 }
@@ -1115,19 +562,17 @@ export default function SurgeryPage() {
 // 수술 결과 카드 컴포넌트
 // ─────────────────────────────────────────────────────────
 function SurgeryCard({
-  item, amounts, query, selectedCompany, nSurgeryAmount, nSurgeryAmountsByGroup
+  item, amounts, query, selectedCompany, nSurgeryAmountsByGroup
 }: {
   item: SurgeryItem
   amounts: ExtendedSurgeryAmounts
   query: string
   selectedCompany: NSurgeryCompany | 'all'
-  nSurgeryAmount: number
   nSurgeryAmountsByGroup: Record<string, number>
 }) {
   const [open, setOpen] = useState(false)
   const [expandedCompany, setExpandedCompany] = useState<NSurgeryCompany | null>(null)
 
-  const col = item.is_cancer ? CANCER_COLOR : TYPE_COLORS[item.type]
   const { surgPay, disPay, disHospPay, total } = calcPayout(item, amounts)
 
   // 이 수술에 연결된 N대 담보 (전체)
@@ -1141,377 +586,130 @@ function SurgeryCard({
 
   // 회사별 그룹핑 (전체 모드용)
   const byCompany = useMemo(() => {
-    const map = new Map<NSurgeryCompany, typeof nSurgeryCoverages>()
+    const map = new Map<NSurgeryCompany, NSurgeryMatch[]>()
     for (const coverage of nSurgeryCoverages) {
-      const arr = map.get(coverage.company) ?? []
-      arr.push(coverage)
-      map.set(coverage.company, arr)
+      map.set(coverage.company, [...(map.get(coverage.company) ?? []), coverage])
     }
     return Array.from(map.entries())
   }, [nSurgeryCoverages])
 
-  // 그룹별 금액 반환 (입력된 값 → baseAmount → fallback 순)
-  const getGroupAmount = useCallback((coverage: NSurgeryCoverage): number => {
-    return nSurgeryAmountsByGroup[coverage.groupName]
-      ?? coverage.baseAmount
-      ?? nSurgeryAmountsByGroup['__default__']
-      ?? nSurgeryAmount
-  }, [nSurgeryAmountsByGroup, nSurgeryAmount])
+  // 담보 금액: 회사를 골랐으면 입력칸 값, 아니면 등록 금액. 둘 다 없으면 undefined(미등록)
+  const getGroupAmount = (coverage: NSurgeryCoverage): number | undefined =>
+    selectedCompany !== 'all'
+      ? nSurgeryAmountsByGroup[coverage.groupName]
+      : coverage.baseAmount ?? nSurgeryAmountsByGroup.__default__
+  const maxAmount = (list: NSurgeryMatch[]) => {
+    const values = list.map(getGroupAmount).filter(v => v != null)
+    return values.length ? Math.max(...values) : undefined
+  }
 
-  // 선택 회사 N대 예상액
-  const nExpected = useMemo(() => {
-    if (filteredCoverages.length === 0) return 0
-    return Math.max(...filteredCoverages.map(c => getGroupAmount(c)))
-  }, [filteredCoverages, getGroupAmount])
-
-  // 이 수술의 질병코드 상세 (N_SURGERY_DISEASE_DETAILS)
+  // 합계에는 질병코드가 확실히 맞는 담보만 더한다. 일부 질병만 맞는 담보는 따로 보여 준다
+  const nExpected = maxAmount(filteredCoverages.filter(c => !c.partial)) ?? 0
+  const nPossible = maxAmount(filteredCoverages.filter(c => c.partial)) ?? 0
   const diseaseDetails = useMemo(() => getNSurgeryDiseaseDetailsForItem(item), [item])
-  const filteredDiseaseDetails = useMemo(() => {
-    if (selectedCompany === 'all') return diseaseDetails
-    return diseaseDetails.filter(d => d.company === selectedCompany)
-  }, [diseaseDetails, selectedCompany])
+  const codesFor = (coverage: NSurgeryMatch): { code: string; disease?: string }[] => {
+    const details = diseaseDetails.filter(d => d.company === coverage.company && d.groupName === coverage.groupName)
+    return [...details, ...coverage.matchedCodes.filter(code => !details.some(d => d.code === code)).map(code => ({ code }))]
+  }
+  const causeNeeded = needsCauseDisease(item)
 
-  const matchedSyns = useMemo(() => {
-    if (!query) return []
-    const ql = query.toLowerCase()
-    return item.synonyms.filter(s =>
-      s.toLowerCase().includes(ql) && !item.name.toLowerCase().includes(ql)
-    )
-  }, [item, query])
+  const matchedSyn = query && !item.name.toLowerCase().includes(query.toLowerCase())
+    ? item.synonyms.find(s => s.toLowerCase().includes(query.toLowerCase()))
+    : undefined
 
-  const grandTotal = total + (nExpected > 0 ? nExpected : 0)
+  const grandTotal = total + nExpected
+  const desc = (item as ExtendedSurgeryItem).desc
 
   return (
-    <div
-      className={`group bg-white rounded-2xl shadow-sm border-2 cursor-pointer transition-all duration-300
-        ${open ? `${col.border} shadow-lg` : 'border-slate-50 hover:border-blue-100 hover:shadow-md'}`}
-    >
-      {/* 카드 상단 — 클릭으로 토글 */}
-      <div onClick={() => setOpen(o => !o)} className="p-5">
-        <div className="flex items-center gap-3">
-          {/* 종 배지 */}
-          <div className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center font-black shrink-0 shadow-sm transition-transform duration-300 ${open ? 'scale-110' : 'group-hover:scale-105'} ${col.badge}`}>
-            <span className="text-base leading-none">{item.is_cancer ? '암' : item.type}</span>
-            <span className="text-[9px] opacity-70">종</span>
-          </div>
+    <article className={`im-row${open ? ' open' : ''}`}>
+      <button type="button" className="im-row-head" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+        <span className="im-type">{item.is_cancer ? '암' : `${item.type}종`}</span>
+        <span className="im-row-main">
+          <b><Mark text={item.name} q={query} /></b>
+          <small>
+            {item.kcd_codes.slice(0, 3).join(', ')}
+            {matchedSyn && ` · ${matchedSyn}`}
+            {' · '}{byCompany.length > 0 ? `N대 ${byCompany.length}개사` : causeNeeded ? 'N대는 원인 질병 확인' : 'N대 해당 없음'}
+            {item.is_disputed && <em> · 분쟁 주의</em>}
+          </small>
+        </span>
+        <span className="im-row-amt"><small>최대 예상</small><b>{fmoney(grandTotal)}</b></span>
+        <ChevronDown size={18} className="chev" />
+      </button>
 
-          <div className="flex-1 min-w-0">
-            {/* 수술명 + 태그 */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              <div
-                className="font-black text-slate-800 text-[15px] leading-tight"
-                dangerouslySetInnerHTML={{ __html: highlight(item.name, query) }}
-              />
-              <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-black ${col.badge}`}>
-                {item.is_cancer ? `암·${item.type}종` : `${item.type}종`}
-              </span>
-              {item.is_disputed && (
-                <span className="text-[10px] bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded-md font-black border border-orange-100">⚠️ 분쟁</span>
-              )}
-            </div>
-            {/* KCD + N대 연결 */}
-            <div className="flex flex-wrap gap-1 mt-1">
-              {item.kcd_codes.slice(0, 3).map(k => (
-                <span key={k} className="text-[10px] bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-100 font-mono font-bold">{k}</span>
-              ))}
-              {nSurgeryCoverages.length > 0 ? (
-                <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-100 px-1.5 py-0.5 rounded font-black">
-                  N대 {byCompany.length}사 연결
-                </span>
-              ) : (
-                <span className="text-[10px] bg-slate-50 text-slate-400 border border-slate-100 px-1.5 py-0.5 rounded font-bold">N대 해당없음</span>
-              )}
-              {matchedSyns.length > 0 && (
-                <span className="text-[10px] font-bold text-green-600 bg-green-50 px-1.5 py-0.5 rounded border border-green-100">🔗 {matchedSyns[0]}</span>
-              )}
-            </div>
-          </div>
-
-          {/* 접힌 상태에서 합계 금액 표시 */}
-          {!open && (
-            <div className="shrink-0 text-right">
-              <p className="text-[11px] font-black text-slate-400">예상 합계</p>
-              <p className="text-[15px] font-black text-blue-700">{fmoney(grandTotal)}</p>
-            </div>
-          )}
-
-          <div className={`text-slate-300 transition-transform duration-300 shrink-0 ${open ? 'rotate-180 text-blue-500' : ''}`}>
-            <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7"/></svg>
-          </div>
-        </div>
-
-        {/* 4칸 수령액 미니 박스 + 합계 바 — 펼쳤을 때만 */}
-        {open && (
-          <>
-            <div className="grid grid-cols-4 gap-2 mt-4">
-              <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <p className="text-[9px] font-black text-slate-400 mb-1">질병 (일반)</p>
-                <p className="text-[13px] font-black text-slate-700">{fmoney(disPay)}</p>
-              </div>
-              <div className="bg-slate-50 border border-slate-100 rounded-xl p-2.5">
-                <p className="text-[9px] font-black text-slate-400 mb-1">질병 (상급)</p>
-                <p className="text-[13px] font-black text-slate-700">{fmoney(disHospPay)}</p>
-              </div>
-              <div className={`rounded-xl p-2.5 ${col.bg} border ${col.border}`}>
-                <p className={`text-[9px] font-black mb-1 ${col.text}`}>종수술비</p>
-                <p className={`text-[13px] font-black ${col.text}`}>{fmoney(surgPay)}</p>
-                <p className={`text-[9px] font-bold ${col.text} opacity-70`}>{item.type}종 기준</p>
-              </div>
-              <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-2.5">
-                <p className="text-[9px] font-black text-emerald-600 mb-1">
-                  N대{selectedCompany !== 'all' ? '' : ' (연결 시)'}
-                </p>
-                <p className="text-[13px] font-black text-emerald-800">
-                  {nExpected > 0 ? fmoney(nExpected) : '—'}
-                </p>
-                {filteredCoverages.length > 0 && (
-                  <p className="text-[9px] font-bold text-emerald-600 opacity-80">{filteredCoverages[0].groupName}</p>
-                )}
-              </div>
-            </div>
-
-            {/* 합계 바 */}
-            <div className="mt-3 flex items-center justify-between bg-slate-800 text-white rounded-xl px-4 py-3">
-              <span className="text-[11px] font-black text-slate-300">
-                {selectedCompany !== 'all' ? `${selectedCompany} 기준 합계` : '예상 수령 합계'}
-              </span>
-              <span className="text-xl font-black text-yellow-400">{fmoney(grandTotal)}</span>
-            </div>
-          </>
-        )}</div>
-
-      {/* ── 확장 상세 ── */}
       {open && (
-        <div className="px-5 pb-5 space-y-4 border-t border-slate-50 pt-4">
+        <div className="im-row-body">
+          <dl className="im-pay">
+            <div><dt>종수술비 <small>{item.type}종</small></dt><dd>{fmoney(surgPay)}</dd></div>
+            <div><dt>질병수술</dt><dd>{fmoney(disPay)}</dd></div>
+            <div><dt>상급병원</dt><dd>{fmoney(disHospPay)}</dd></div>
+            <div><dt>N대 수술비</dt><dd>{nExpected > 0 ? fmoney(nExpected) : '-'}</dd></div>
+            {nPossible > nExpected && <div><dt>N대 수술비 <small>질병에 따라</small></dt><dd>최대 {fmoney(nPossible)}</dd></div>}
+            <div className="sum"><dt>{selectedCompany !== 'all' ? `${selectedCompany} 기준 합계` : '최대 예상 합계'}</dt><dd>{fmoney(grandTotal)}</dd></div>
+          </dl>
+          {nPossible > nExpected && <p className="im-hint">‘질병에 따라’ 금액은 합계에 넣지 않았습니다. 진단서의 질병코드가 담보 코드와 맞는지 확인하세요.</p>}
+          {selectedCompany === 'all' && nExpected > 0 && <p className="im-hint">N대는 연결된 회사 중 금액이 가장 큰 곳을 기준으로 더했습니다. 실제 가입 회사를 고르면 정확해집니다.</p>}
 
-          {/* 수술 정의 */}
-          {(item as ExtendedSurgeryItem).desc && (
-            <div className="flex gap-3">
-              <span className="text-lg shrink-0">📋</span>
-              <div>
-                <span className="font-black text-slate-800 block text-sm mb-1">수술 정의 및 범위</span>
-                <p className="text-slate-600 text-[13px] leading-relaxed font-medium">
-                  {(item as ExtendedSurgeryItem).desc}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {/* 참고 안내 */}
-          {item.notes && (
-            <div className="flex gap-3 bg-blue-50/50 p-4 rounded-2xl border border-blue-100">
-              <span className="text-lg shrink-0">💡</span>
-              <div>
-                <span className="font-black text-blue-800 block text-xs mb-1">참고 및 안내</span>
-                <p className="text-blue-700 text-[13px] leading-relaxed font-medium">{item.notes}</p>
-              </div>
-            </div>
-          )}
-
-          {/* 암 중복 안내 */}
+          {desc && <div><h3>수술 정의와 범위</h3><p>{desc}</p></div>}
+          {item.notes && <div><h3>참고 안내</h3><p>{item.notes}</p></div>}
           {item.is_cancer && (
-            <div className="flex gap-3 bg-red-50/50 p-4 rounded-2xl border border-red-100">
-              <span className="text-lg shrink-0">🎗</span>
-              <div className="text-red-800 text-[13px] font-bold">
-                본 수술은 암 전용 수술비 특약에서 별도로 지급될 수 있습니다.
-                <p className="text-[11px] mt-1 font-medium opacity-80">악성 신생물 및 상피내암 분류에 따라 가입금액의 10~100%가 차등 지급됩니다.</p>
-              </div>
+            <div>
+              <h3>암 특약 별도 확인</h3>
+              <p>본 수술은 암 전용 수술비 특약에서 별도로 지급될 수 있습니다. 악성 신생물 및 상피내암 분류에 따라 가입금액의 10~100%가 차등 지급됩니다.</p>
             </div>
           )}
 
-          {/* N대 수술비 — 회사별 */}
-          <div className="rounded-2xl border-2 border-emerald-100 bg-emerald-50/30 p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <span className="bg-emerald-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0">N</span>
-              <span className="text-sm font-black text-slate-800">보험회사별 N대 수술비</span>
+          {item.no_pay && item.no_pay.length > 0 && (
+            <div className="im-warn">
+              <b><AlertTriangle size={16} aria-hidden /> 지급 제외 및 부지급 유의사항</b>
+              <ul>{item.no_pay.map((np, i) => <li key={i}>{np}</li>)}</ul>
             </div>
+          )}
 
+          <div>
+            <h3>보험회사별 N대 수술비</h3>
             {selectedCompany !== 'all' ? (
-              /* 회사 선택 모드: 해당 회사만 표시 */
               filteredCoverages.length > 0 ? (
-                <div className="space-y-2">
-                  {filteredCoverages.map((coverage, i) => (
-                    <div key={`${coverage.company}-${coverage.groupName}-${i}`} className="bg-white rounded-2xl border border-emerald-100 p-3">
-                      <div className="flex items-center justify-between gap-2 mb-2">
-                        <div>
-                          <span className="text-[12px] font-black text-emerald-800">{coverage.groupName}</span>
-                          <p className="text-[11px] font-bold text-slate-600 mt-0.5">{coverage.productName}</p>
+                <div className="im-groups">
+                  {filteredCoverages.map((c, i) => <CoverageBox key={i} coverage={c} amount={getGroupAmount(c)} codes={codesFor(c)} />)}
+                </div>
+              ) : <p>{causeNeeded ? '이 수술은 원인이 된 질병의 코드로 N대 해당 여부가 정해집니다. 진단서를 확인하세요.' : `${selectedCompany} 자료에서 직접 연결되는 N대 수술비가 없습니다.`}</p>
+            ) : byCompany.length > 0 ? (
+              <div className="im-acc">
+                {byCompany.map(([company, coverages]) => {
+                  const isExpanded = expandedCompany === company
+                  const amount = maxAmount(coverages)
+                  return (
+                    <div key={company} className={isExpanded ? 'open' : ''}>
+                      <button type="button" aria-expanded={isExpanded} onClick={() => setExpandedCompany(isExpanded ? null : company)}>
+                        <span>{company} <small>{getNLabel(coverages)}</small></span>
+                        {isDataMissing(coverages) && <span className="im-badge none">약관 확인 필요</span>}
+                        {!isDataMissing(coverages) && coverages.every(c => c.partial) && <span className="im-badge warn">일부 질병만</span>}
+                        <b>{amount == null ? '금액 미등록' : fmoney(amount)}</b>
+                        <ChevronDown size={16} className="chev" />
+                      </button>
+                      {isExpanded && (
+                        <div className="im-groups">
+                          {coverages.map((c, i) => <CoverageBox key={i} coverage={c} amount={getGroupAmount(c)} codes={codesFor(c)} />)}
                         </div>
-                        <span className="text-[12px] font-black text-white bg-emerald-600 px-2.5 py-1 rounded-lg shrink-0">
-                          {fmoney(getGroupAmount(coverage))}
-                        </span>
-                      </div>
-                      {/* KCD 코드 */}
-                      {filteredDiseaseDetails.filter(d => d.groupName === coverage.groupName).length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 mt-2">
-                          {filteredDiseaseDetails
-                            .filter(d => d.groupName === coverage.groupName)
-                            .map((detail, j) => (
-                              <span key={j} className="text-[10px] font-mono font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-lg">
-                                {detail.code} — {detail.disease}
-                              </span>
-                            ))
-                          }
-                        </div>
-                      )}
-                      {coverage.note && (
-                        <p className="text-[10px] text-slate-400 font-bold mt-2 leading-relaxed">{coverage.note}</p>
                       )}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[13px] text-slate-500 font-bold">
-                  {selectedCompany} 자료에서 직접 연결되는 N대 수술비가 없습니다.
-                </p>
-              )
-            ) : (
-              /* 전체 모드: 회사별 아코디언 */
-              byCompany.length > 0 ? (
-                <div className="space-y-2">
-                  {byCompany.map(([company, coverages]) => {
-                    const isExpanded = expandedCompany === company
-                    const topAmount = Math.max(...coverages.map(c => getGroupAmount(c)))
-                    const nLabel = getProductNLabel(coverages[0]?.productName ?? '')
-                    const companyDetails = diseaseDetails.filter(d => d.company === company)
-                    const hasRealData = !isDataMissing(coverages)
-                    return (
-                      <div key={company} className="rounded-2xl border border-emerald-100 overflow-hidden">
-                        {/* 회사 행 — 클릭으로 아코디언 */}
-                        <button
-                          onClick={e => { e.stopPropagation(); setExpandedCompany(isExpanded ? null : company) }}
-                          className="w-full flex items-center justify-between gap-3 px-4 py-3 bg-white hover:bg-emerald-50/50 transition-colors text-left"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[13px] font-black text-slate-800 truncate">{company}</span>
-                            <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full shrink-0">{nLabel}</span>
-                            {!hasRealData && (
-                              <span className="text-[9px] font-bold text-amber-500 bg-amber-50 border border-amber-100 px-1.5 py-0.5 rounded-full shrink-0">약관필요</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-[12px] font-black text-emerald-800">{fmoney(topAmount)}</span>
-                            <svg
-                              width="14" height="14" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"
-                              className={`transition-transform duration-200 ${isExpanded ? 'rotate-180 text-emerald-600' : 'text-slate-400'}`}
-                            >
-                              <path d="M19 9l-7 7-7-7"/>
-                            </svg>
-                          </div>
-                        </button>
-
-                        {/* 아코디언 펼침: KCD 코드 상세 */}
-                        {isExpanded && (
-                          <div className="border-t border-emerald-100 bg-emerald-50/40 px-4 py-3 space-y-2">
-                            {!hasRealData && (
-                              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 flex items-start gap-2">
-                                <span className="text-amber-500 text-sm shrink-0">⚠️</span>
-                                <div>
-                                  <p className="text-[11px] font-black text-amber-700">세부 코드 데이터 미등록</p>
-                                  <p className="text-[10px] text-amber-600 mt-0.5 leading-relaxed">
-                                    {company}의 약관 이미지(PDF)를 전달해 주시면 정확한 질병코드·등급 데이터를 입력해 드립니다.
-                                  </p>
-                                </div>
-                              </div>
-                            )}
-                            {coverages.map((coverage, i) => (
-                              <div key={i} className="bg-white rounded-xl border border-emerald-100 p-3">
-                                <div className="flex items-center justify-between mb-2">
-                                  <div>
-                                    <p className="text-[11px] font-black text-emerald-800">{coverage.groupName}</p>
-                                    <p className="text-[11px] font-bold text-slate-500">{coverage.productName}</p>
-                                  </div>
-                                  <span className="text-[11px] font-black text-white bg-emerald-600 px-2 py-0.5 rounded-lg shrink-0">
-                                    {fmoney(getGroupAmount(coverage))}
-                                  </span>
-                                </div>
-
-                                {/* 해당 그룹 질병 코드 */}
-                                {companyDetails.filter(d => d.groupName === coverage.groupName).length > 0 ? (
-                                  <div className="space-y-1">
-                                    {companyDetails
-                                      .filter(d => d.groupName === coverage.groupName)
-                                      .map((detail, j) => (
-                                        <div key={j} className="flex items-center gap-2">
-                                          <span className="font-mono text-[10px] font-black text-blue-700 bg-blue-50 border border-blue-100 px-1.5 py-0.5 rounded shrink-0">{detail.code}</span>
-                                          <span className="text-[11px] font-bold text-slate-600">{detail.disease}</span>
-                                        </div>
-                                      ))
-                                    }
-                                  </div>
-                                ) : (
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {(coverage.diseaseCodes ?? []).map(code => (
-                                      <span key={code} className="font-mono text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-lg">{code}</span>
-                                    ))}
-                                    {coverage.diseaseCodes?.length === 0 && (
-                                      <span className="text-[10px] font-bold text-amber-600">약관 원문 확인 필요</span>
-                                    )}
-                                  </div>
-                                )}
-
-                                {coverage.note && (
-                                  <p className="text-[10px] text-slate-400 font-bold mt-2 leading-relaxed">{coverage.note}</p>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              ) : (
-                <p className="text-[13px] text-slate-500 font-bold">
-                  현재 등록된 N대 수술비 자료에서 직접 연결되는 지급회사가 없습니다.
-                </p>
-              )
-            )}
+                  )
+                })}
+              </div>
+            ) : <p>{causeNeeded ? '이 수술은 원인이 된 질병의 코드로 N대 해당 여부가 정해집니다. 진단서를 확인하세요.' : '현재 등록된 N대 수술비 자료에서 직접 연결되는 지급회사가 없습니다.'}</p>}
           </div>
 
-          {/* 보험사별 종 구분 */}
           {item.type_by_company && (
-            <div className="flex gap-3">
-              <span className="text-lg shrink-0">🏢</span>
-              <div>
-                <span className="font-black text-slate-800 block text-sm mb-1.5">보험사별 종 구분</span>
-                <div className="flex flex-wrap gap-2">
-                  {Object.entries(item.type_by_company).map(([co, t]) => (
-                    <span key={co} className="text-[11px] bg-slate-100 text-slate-600 px-2 py-1 rounded-md font-bold">
-                      {co}: <span className="text-blue-600">{t}종</span>
-                    </span>
-                  ))}
-                </div>
-              </div>
+            <div>
+              <h3>보험사별 종 구분</h3>
+              <p>{Object.entries(item.type_by_company).map(([co, t]) => `${co} ${t}종`).join(' · ')}</p>
             </div>
           )}
 
-          {/* 부지급 유의사항 */}
-          {item.no_pay && item.no_pay.length > 0 && (
-            <div className="bg-red-50 border-2 border-red-100 rounded-2xl p-4">
-              <div className="text-red-700 font-black text-sm mb-2 flex items-center gap-2">
-                <span className="bg-red-600 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px]">!</span>
-                지급 제외 및 부지급 유의사항
-              </div>
-              <ul className="space-y-1.5">
-                {item.no_pay.map((np, i) => (
-                  <li key={i} className="flex gap-2 text-xs text-red-800 font-bold leading-relaxed">
-                    <span className="shrink-0 text-red-400">•</span>
-                    <span>{np}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* 출처 */}
-          <div className="flex flex-wrap gap-1.5 pt-3 border-t border-slate-50">
-            {item.sources.map(s => (
-              <span key={s} className="text-[10px] bg-slate-50 text-slate-400 px-2 py-1 rounded-md border border-slate-100">출처: {s}</span>
-            ))}
-          </div>
+          <p className="im-hint">출처: {item.sources.join(', ')}</p>
         </div>
       )}
-    </div>
+    </article>
   )
 }

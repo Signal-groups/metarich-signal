@@ -69,12 +69,10 @@ export default function UserTable({
                 <input type="checkbox" checked={allSelected} onChange={(event) => onSelectAll(event.target.checked)} className="h-5 w-5 accent-[#1a3a6e]" />
               </th>
               <th className="p-4">이름</th>
-              <th className="p-4">구분</th>
-              <th className="p-4">소속</th>
+              <th className="p-4">구분·회사</th>
               <th className="p-4">조직 직급</th>
-              <th className="p-4">서비스 등급</th>
+              <th className="p-4">서비스 등급·보장제안</th>
               <th className="p-4">승인</th>
-              <th className="p-4">가입일</th>
               <th className="rounded-tr-2xl p-4">액션</th>
             </tr>
           </thead>

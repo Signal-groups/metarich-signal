@@ -4,6 +4,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react"
 import { supabase } from "../../../lib/supabase"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 // ─── 타입 정의 ────────────────────────────────────────────────────────────────
 
@@ -424,10 +425,7 @@ export default function ProductStrategyPage({ user, isEditor, monthKey, onClose 
 
 function Loading() {
   return (
-    <div style={{ textAlign: "center", padding: "70px 0", color: "#9ab4c8" }}>
-      <div style={{ fontSize: 40, marginBottom: 14 }}>📦</div>
-      <p style={{ fontSize: 14, fontWeight: 500 }}>로드 중...</p>
-    </div>
+    <LoadingScreen inline message="상품전략을 불러오고 있습니다" />
   )
 }
 

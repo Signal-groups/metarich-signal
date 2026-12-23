@@ -148,7 +148,7 @@ const LIBRARY_ITEMS: LibraryItem[] = [
     category: "조회·서류",
     categoryColor: "bg-teal-50 text-teal-700 border-teal-200",
     location: "보장 분석 > 회사별 간편 인수 확인",
-    url: "/underwriting/index.html",
+    url: "/insurance-tools/underwriting",
     icon: "shield",
     keywords: [
       "인수", "인수기준", "간편심사", "유병자", "가입가능", "회사별", "심사", "고지",

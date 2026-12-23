@@ -177,9 +177,14 @@ export function canAccessFirstCoverageCheck(user: any): boolean {
   return isApprovedUser(user);
 }
 
-/** 제안서 생성: 현재는 첫 상담 보장체크와 동일하게 설계사 등급 이상 + 승인 필요 */
+/** 보장제안을 등급만으로 쓸 수 있는 사람 (개별 권한이 필요 없음) */
+export function hasProposalByRole(user: any): boolean {
+  return ["master", "headquarters"].includes(normalizeRole(user));
+}
+
+/** 보장제안(제안서 생성, 보장분석 PRO 7단계 리모델링): 마스터·본부장 + 마스터가 proposal_access를 켜 준 승인 회원(타사 포함) */
 export function canAccessProposalGenerator(user: any): boolean {
-  return canAccessFirstCoverageCheck(user);
+  return isApprovedUser(user) && (hasProposalByRole(user) || enabled(user?.proposal_access));
 }
 
 export function canSeeUser(viewer: any, target: any): boolean {

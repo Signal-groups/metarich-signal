@@ -333,22 +333,22 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
 
   // ── 렌더 ─────────────────────────────────────────────────────────────────
   return (
-    <section style={{ borderRadius: 14, border: "1px solid #dce6f1", background: "#fff", boxShadow: "0 1px 4px rgba(26,39,68,0.04)", overflow: "hidden", fontFamily: "'Pretendard Variable','Pretendard',-apple-system,sans-serif", flex: 1, display: "flex", flexDirection: "column" }}>
+    <section style={{ borderRadius: 12, border: "1px solid #e2e6ed", background: "#fff", overflow: "hidden", fontFamily: "'Pretendard Variable','Pretendard',-apple-system,sans-serif", flex: 1, display: "flex", flexDirection: "column" }}>
       <div className="flex flex-col sm:flex-row" style={{ flex: 1 }}>
 
         {/* ── 캘린더 패널 (50%) ── */}
         <div className="border-b sm:border-b-0 sm:border-r border-[#eef3f8]" style={{ flex: "1 1 0", minWidth: 0, padding: "14px 16px" }}>
           {/* 헤더 */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-            <button onClick={prevMonth} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "#9ab4c8", padding: "2px 6px", lineHeight: 1, fontFamily: "inherit" }}>‹</button>
-            <span style={{ fontSize: 16, fontWeight: 900, color: NAVY }}>{viewYear}년 {MONTH_NAMES[viewMonth]}</span>
-            <button onClick={nextMonth} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "#9ab4c8", padding: "2px 6px", lineHeight: 1, fontFamily: "inherit" }}>›</button>
+            <button aria-label="이전 달" onClick={prevMonth} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "#46526a", width: 44, height: 40, lineHeight: 1, fontFamily: "inherit" }}>‹</button>
+            <span style={{ fontSize: 16, fontWeight: 700, color: NAVY }}>{viewYear}년 {MONTH_NAMES[viewMonth]}</span>
+            <button aria-label="다음 달" onClick={nextMonth} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 20, color: "#46526a", width: 44, height: 40, lineHeight: 1, fontFamily: "inherit" }}>›</button>
           </div>
 
           {/* 요일 */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", marginBottom: 2 }}>
             {DAY_NAMES.map((d, i) => (
-              <div key={d} style={{ textAlign: "center", fontSize: 12, fontWeight: 900, padding: "3px 0", color: i === 0 ? "#e63946" : i === 6 ? "#2563eb" : "#9ca3af" }}>{d}</div>
+              <div key={d} style={{ textAlign: "center", fontSize: 13, fontWeight: 700, padding: "3px 0", color: i === 0 ? "#e63946" : i === 6 ? "#2563eb" : "#66718a" }}>{d}</div>
             ))}
           </div>
 
@@ -384,10 +384,10 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                   style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-start", padding: "4px 0 3px", borderRadius: 7, border: "none", cursor: "pointer", fontFamily: "inherit", background: cellBg, minHeight: 46 }}>
                   <span style={{ fontSize: 14, fontWeight: isToday || isSelected || isHoliday || isSubstitute ? 900 : 600, color: numColor, lineHeight: 1 }}>{day}</span>
                   {solar && (
-                    <span style={{ fontSize: 8, fontWeight: 800, color: isSelected ? "#86efac" : "#0891b2", lineHeight: 1.2, marginTop: 2 }}>{solar}</span>
+                    <span style={{ fontSize: 10, fontWeight: 800, color: isSelected ? "#86efac" : "#0891b2", lineHeight: 1.2, marginTop: 2 }}>{solar}</span>
                   )}
                   {holiday && (
-                    <span style={{ fontSize: 7, fontWeight: 700, color: isSelected ? "rgba(255,255,255,0.7)" : isSubstitute ? "#d97706" : "#e63946", lineHeight: 1.2, marginTop: solar ? 1 : 2, textAlign: "center", maxWidth: "100%", overflow: "hidden", whiteSpace: "nowrap" }}>
+                    <span style={{ fontSize: 10, fontWeight: 700, color: isSelected ? "rgba(255,255,255,0.7)" : isSubstitute ? "#d97706" : "#e63946", lineHeight: 1.2, marginTop: solar ? 1 : 2, textAlign: "center", maxWidth: "100%", overflow: "hidden", whiteSpace: "nowrap" }}>
                       {holiday.name.length > 3 ? holiday.name.slice(0, 3) : holiday.name}
                     </span>
                   )}
@@ -408,30 +408,29 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
           <div style={{ marginTop: 10, display: "flex", gap: 5, flexWrap: "wrap" }}>
             {canUseCrm && (
               <button onClick={() => setShowBirthdays(p => !p)}
-                style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 9px", borderRadius: 100, border: `1.5px solid ${showBirthdays ? GOLD + "80" : "#e5e7eb"}`, background: showBirthdays ? GOLD + "12" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
+                style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 36, padding: "0 12px", borderRadius: 100, border: `1.5px solid ${showBirthdays ? GOLD + "80" : "#e5e7eb"}`, background: showBirthdays ? GOLD + "12" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
                 <div style={{ width: 6, height: 6, borderRadius: "50%", background: showBirthdays ? GOLD : "#d1d5db" }} />
-                <span style={{ fontSize: 10, fontWeight: 700, color: showBirthdays ? "#7B5B00" : "#9ca3af" }}>생일</span>
+                <span style={{ fontSize: 12, fontWeight: 700, color: showBirthdays ? "#7B5B00" : "#66718a" }}>생일</span>
               </button>
             )}
             <button onClick={() => setShowNotes(p => !p)}
-              style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 9px", borderRadius: 100, border: `1.5px solid ${showNotes ? "#16a34a60" : "#e5e7eb"}`, background: showNotes ? "#f0fdf4" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 36, padding: "0 12px", borderRadius: 100, border: `1.5px solid ${showNotes ? "#16a34a60" : "#e5e7eb"}`, background: showNotes ? "#f0fdf4" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
               <div style={{ width: 6, height: 6, borderRadius: "50%", background: showNotes ? "#16a34a" : "#d1d5db" }} />
-              <span style={{ fontSize: 10, fontWeight: 700, color: showNotes ? "#15803d" : "#9ca3af" }}>메모</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: showNotes ? "#15803d" : "#66718a" }}>메모</span>
             </button>
             <button onClick={() => setShowSolar(p => !p)}
-              style={{ display: "flex", alignItems: "center", gap: 4, padding: "4px 9px", borderRadius: 100, border: `1.5px solid ${showSolar ? "#0891b260" : "#e5e7eb"}`, background: showSolar ? "#e0f2fe" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
+              style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 36, padding: "0 12px", borderRadius: 100, border: `1.5px solid ${showSolar ? "#0891b260" : "#e5e7eb"}`, background: showSolar ? "#e0f2fe" : "#f9fafb", cursor: "pointer", fontFamily: "inherit" }}>
               <div style={{ width: 6, height: 6, borderRadius: "50%", background: showSolar ? "#0891b2" : "#d1d5db" }} />
-              <span style={{ fontSize: 10, fontWeight: 700, color: showSolar ? "#0e7490" : "#9ca3af" }}>절기</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: showSolar ? "#0e7490" : "#66718a" }}>절기</span>
             </button>
           </div>
         </div>
 
         {/* ── 우측 패널 (50%) ── */}
-        <div className="calendar-right-panel" style={{ flex: "1 1 0", minWidth: 0, padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10, overflowY: "auto" }}>
+        <div className={`calendar-right-panel ${selected ? "" : "empty"}`} style={{ flex: "1 1 0", minWidth: 0, padding: "16px 20px", display: "flex", flexDirection: "column", gap: 10, overflowY: "auto" }}>
           {!selected ? (
             <div style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, paddingTop: 8 }}>
-              <span style={{ fontSize: 32 }}>📅</span>
-              <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#9ca3af", textAlign: "center", lineHeight: 1.6 }}>날짜를 클릭하면<br/>일정과 메모를 확인할 수 있어요</p>
+              <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#66718a", textAlign: "center", lineHeight: 1.6 }}>날짜를 누르면<br/>일정과 메모를 볼 수 있습니다</p>
               {/* 범례 */}
               <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 8 }}>
                 {[
@@ -441,7 +440,7 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                 ].map(l => (
                   <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <div style={{ width: 8, height: 8, borderRadius: "50%", background: l.color }} />
-                    <span style={{ fontSize: 10, color: "#9ca3af", fontWeight: 700 }}>{l.label}</span>
+                    <span style={{ fontSize: 12, color: "#66718a", fontWeight: 700 }}>{l.label}</span>
                   </div>
                 ))}
               </div>
@@ -450,24 +449,24 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
             <>
               {/* 날짜 헤더 */}
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                <span style={{ fontSize: 15, fontWeight: 900, color: NAVY }}>
+                <span style={{ fontSize: 15, fontWeight: 700, color: NAVY }}>
                   {viewMonth + 1}월 {parseInt(selected.split("-")[2])}일 ({DOW_LABELS[new Date(selected + "T00:00:00").getDay()]})
                 </span>
                 {selected === todayStr && (
-                  <span style={{ background: NAVY, color: "#fff", fontSize: 9, fontWeight: 900, padding: "2px 8px", borderRadius: 100 }}>TODAY</span>
+                  <span style={{ background: NAVY, color: "#fff", fontSize: 12, fontWeight: 700, padding: "2px 8px", borderRadius: 100 }}>TODAY</span>
                 )}
                 {(() => {
                   const sel = selected.split("-")
                   const hi = getHolidayInfo(selected, parseInt(sel[1]), parseInt(sel[2]))
                   return hi ? (
-                    <span style={{ background: hi.type === 'substitute' ? "#fff6ed" : "#fff0f0", color: hi.type === 'substitute' ? "#d97706" : "#e63946", fontSize: 10, fontWeight: 900, padding: "2px 9px", borderRadius: 100, border: `1px solid ${hi.type === 'substitute' ? "#fed7aa" : "#fecdd3"}` }}>
-                      🎌 {hi.name}
+                    <span style={{ background: hi.type === 'substitute' ? "#fff6ed" : "#fff0f0", color: hi.type === 'substitute' ? "#d97706" : "#e63946", fontSize: 12, fontWeight: 700, padding: "2px 9px", borderRadius: 100, border: `1px solid ${hi.type === 'substitute' ? "#fed7aa" : "#fecdd3"}` }}>
+                      {hi.name}
                     </span>
                   ) : null
                 })()}
                 {showSolar && SOLAR_TERMS[selected] && (
-                  <span style={{ background: "#e0f2fe", color: "#0891b2", fontSize: 10, fontWeight: 900, padding: "2px 9px", borderRadius: 100, border: "1px solid #bae6fd" }}>
-                    🌿 {SOLAR_TERMS[selected]}
+                  <span style={{ background: "#e0f2fe", color: "#0891b2", fontSize: 12, fontWeight: 700, padding: "2px 9px", borderRadius: 100, border: "1px solid #bae6fd" }}>
+                    {SOLAR_TERMS[selected]}
                   </span>
                 )}
               </div>
@@ -477,14 +476,13 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                 <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {selectedBirthdays.map(b => (
                     <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", borderRadius: 10, background: "#fffbf0", border: `1px solid ${GOLD}50` }}>
-                      <span style={{ fontSize: 16 }}>🎂</span>
                       <div style={{ flex: 1 }}>
-                        <p style={{ margin: 0, fontSize: 12, fontWeight: 900, color: "#7B5B00" }}>{b.name} 고객 생일</p>
-                        <p style={{ margin: "2px 0 0", fontSize: 10, color: "#9A7B3A", fontWeight: 700 }}>생일 축하 연락을 고려해보세요</p>
+                        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: "#7B5B00" }}>{b.name} 고객 생일</p>
+                        <p style={{ margin: "2px 0 0", fontSize: 12, color: "#9A7B3A", fontWeight: 700 }}>생일 축하 연락을 고려해보세요</p>
                       </div>
                       {canUseCrm && (
                         <button onClick={() => window.open(`/crm/customers/${b.id}`, "_blank", "noopener,noreferrer")}
-                          style={{ fontSize: 10, fontWeight: 900, color: "#7B5B00", background: GOLD + "20", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+                          style={{ fontSize: 12, fontWeight: 700, color: "#7B5B00", background: GOLD + "20", border: "none", borderRadius: 6, padding: "4px 10px", cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
                           고객 보기 →
                         </button>
                       )}
@@ -497,13 +495,13 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
               {showNotes && selectedNote && (
                 <div style={{ padding: "8px 12px", borderRadius: 10, background: "#f0fdf4", border: "1px solid #86efac" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 3 }}>
-                    <p style={{ margin: 0, fontSize: 10, fontWeight: 900, color: "#15803d" }}>📝 단일 메모</p>
+                    <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#15803d" }}>단일 메모</p>
                     <button onClick={saveNote} disabled={savingNote}
-                      style={{ fontSize: 9, fontWeight: 900, color: "#e63946", background: "none", border: "none", cursor: "pointer", padding: "1px 4px", fontFamily: "inherit" }}>
+                      style={{ fontSize: 12, fontWeight: 700, color: "#e63946", background: "none", border: "none", cursor: "pointer", padding: "8px", fontFamily: "inherit" }}>
                       삭제
                     </button>
                   </div>
-                  <p style={{ margin: 0, fontSize: 12, color: "#374151", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{selectedNote}</p>
+                  <p style={{ margin: 0, fontSize: 13, color: "#374151", whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{selectedNote}</p>
                 </div>
               )}
 
@@ -514,12 +512,12 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                 if (!matched.length) return null
                 return (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <p style={{ margin: 0, fontSize: 10, fontWeight: 900, color: "#dc2626" }}>🔄 매년 반복 ({selected.slice(5).replace("-","월 ")}일마다)</p>
+                    <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#dc2626" }}>매년 반복 ({selected.slice(5).replace("-","월 ")}일마다)</p>
                     {matched.map(e => (
                       <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 9, background: "#fff5f5", border: "1px solid #fecdd3" }}>
-                        <span style={{ flex: 1, fontSize: 12, color: "#374151", fontWeight: 700, lineHeight: 1.5 }}>{e.text}</span>
+                        <span style={{ flex: 1, fontSize: 13, color: "#374151", fontWeight: 700, lineHeight: 1.5 }}>{e.text}</span>
                         <button onClick={() => deleteRecurEvent(e.id, 'yearly')}
-                          style={{ fontSize: 9, fontWeight: 900, color: "#9ca3af", background: "none", border: "none", cursor: "pointer", padding: "1px 4px", fontFamily: "inherit", flexShrink: 0 }}>
+                          style={{ fontSize: 12, fontWeight: 700, color: "#66718a", background: "none", border: "none", cursor: "pointer", padding: "8px", fontFamily: "inherit", flexShrink: 0 }}>
                           삭제
                         </button>
                       </div>
@@ -535,12 +533,12 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                 if (!matched.length) return null
                 return (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <p style={{ margin: 0, fontSize: 10, fontWeight: 900, color: "#2563eb" }}>📅 매주 반복 (매주 {DOW_LABELS[dow]}요일)</p>
+                    <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: "#2563eb" }}>매주 반복 (매주 {DOW_LABELS[dow]}요일)</p>
                     {matched.map(e => (
                       <div key={e.id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 10px", borderRadius: 9, background: "#eff6ff", border: "1px solid #bfdbfe" }}>
-                        <span style={{ flex: 1, fontSize: 12, color: "#374151", fontWeight: 700, lineHeight: 1.5 }}>{e.text}</span>
+                        <span style={{ flex: 1, fontSize: 13, color: "#374151", fontWeight: 700, lineHeight: 1.5 }}>{e.text}</span>
                         <button onClick={() => deleteRecurEvent(e.id, 'weekly')}
-                          style={{ fontSize: 9, fontWeight: 900, color: "#9ca3af", background: "none", border: "none", cursor: "pointer", padding: "1px 4px", fontFamily: "inherit", flexShrink: 0 }}>
+                          style={{ fontSize: 12, fontWeight: 700, color: "#66718a", background: "none", border: "none", cursor: "pointer", padding: "8px", fontFamily: "inherit", flexShrink: 0 }}>
                           삭제
                         </button>
                       </div>
@@ -555,12 +553,12 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                 && !weeklyEvents.some(e => e.dow === new Date(selected + "T00:00:00").getDay())
                 && !getHolidayInfo(selected, parseInt(selected.split("-")[1]), parseInt(selected.split("-")[2]))
                 && !(showSolar && SOLAR_TERMS[selected]) && (
-                <p style={{ fontSize: 11, color: "#9ca3af", fontWeight: 700, margin: 0 }}>이 날은 등록된 일정이 없습니다.</p>
+                <p style={{ fontSize: 13, color: "#66718a", fontWeight: 700, margin: 0 }}>이 날은 등록된 일정이 없습니다.</p>
               )}
 
               {/* ── 새 일정 추가 ── */}
               <div style={{ borderTop: "1px solid #f1f5f9", paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
-                <label style={{ fontSize: 10, fontWeight: 900, color: "#64748b" }}>➕ 일정 추가</label>
+                <label style={{ fontSize: 12, fontWeight: 700, color: "#64748b" }}>일정 추가</label>
                 {/* 반복 유형 선택 */}
                 <div style={{ display: "flex", gap: 5 }}>
                   {([
@@ -570,25 +568,25 @@ export default function CalendarWidget({ user, canUseCrm }: { user: any; canUseC
                   ] as { key: RepeatType; label: string; desc: string; color: string }[]).map(opt => (
                     <button key={opt.key} onClick={() => setSchedRepeat(opt.key)}
                       style={{ flex: 1, padding: "5px 4px", borderRadius: 8, border: `1.5px solid ${schedRepeat === opt.key ? opt.color : "#e5e7eb"}`, background: schedRepeat === opt.key ? opt.color + "15" : "#f9fafb", cursor: "pointer", fontFamily: "inherit", textAlign: "center" }}>
-                      <div style={{ fontSize: 11, fontWeight: 900, color: schedRepeat === opt.key ? opt.color : "#6b7280" }}>{opt.label}</div>
-                      <div style={{ fontSize: 9, color: schedRepeat === opt.key ? opt.color : "#9ca3af", fontWeight: 700, marginTop: 1 }}>{opt.desc}</div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: schedRepeat === opt.key ? opt.color : "#6b7280" }}>{opt.label}</div>
+                      <div style={{ fontSize: 12, color: schedRepeat === opt.key ? opt.color : "#66718a", fontWeight: 700, marginTop: 1 }}>{opt.desc}</div>
                     </button>
                   ))}
                 </div>
                 <textarea value={schedText} onChange={e => setSchedText(e.target.value)}
                   placeholder={schedRepeat === 'once' ? "단일 메모를 입력하세요..." : schedRepeat === 'yearly' ? "예) 자동차보험 갱신, 기념일..." : "예) 고객 DM 발송, 주간 미팅..."}
-                  style={{ minHeight: 54, padding: "7px 10px", borderRadius: 9, border: "1.5px solid #e5e7eb", fontSize: 12, fontWeight: 500, color: NAVY, background: "#f8fafc", outline: "none", resize: "none", fontFamily: "inherit", lineHeight: 1.7, boxSizing: "border-box" as const }}
+                  style={{ minHeight: 72, padding: "10px 12px", borderRadius: 9, border: "1.5px solid #e5e7eb", fontSize: 16, fontWeight: 500, color: NAVY, background: "#f8fafc", outline: "none", resize: "none", fontFamily: "inherit", lineHeight: 1.7, boxSizing: "border-box" as const }}
                   onFocus={e => (e.target.style.borderColor = GOLD)}
                   onBlur={e => (e.target.style.borderColor = "#e5e7eb")}
                 />
                 <div style={{ display: "flex", gap: 6 }}>
                   <button onClick={saveSchedule} disabled={savingSched || !schedText.trim()}
-                    style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: savingSched || !schedText.trim() ? "#d1d5db" : NAVY, color: "#fff", fontSize: 11, fontWeight: 900, cursor: savingSched || !schedText.trim() ? "default" : "pointer", fontFamily: "inherit" }}>
+                    style={{ minHeight: 44, padding: "0 20px", borderRadius: 8, border: "none", background: savingSched || !schedText.trim() ? "#d1d5db" : NAVY, color: "#fff", fontSize: 13, fontWeight: 700, cursor: savingSched || !schedText.trim() ? "default" : "pointer", fontFamily: "inherit" }}>
                     {savingSched ? "저장 중..." : "저장"}
                   </button>
                   {schedRepeat === 'once' && selectedNote && (
                     <button onClick={() => { setNoteInput(""); saveNote() }}
-                      style={{ padding: "7px 12px", borderRadius: 8, border: "1px solid #fecdd3", background: "#fff5f5", color: "#dc2626", fontSize: 11, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>
+                      style={{ padding: "7px 12px", borderRadius: 8, border: "1px solid #fecdd3", background: "#fff5f5", color: "#dc2626", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
                       단일메모 삭제
                     </button>
                   )}

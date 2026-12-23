@@ -1,0 +1,19 @@
+<svg viewBox="0 0 140 140" width="140" height="140" xmlns="http://www.w3.org/2000/svg">
+<style>
+.b,.n{transform-origin:70px 70px}
+.b{animation:b 7s linear infinite}
+.n{animation:n 2.8s ease-in-out infinite alternate}
+@keyframes b{to{transform:rotate(360deg)}}
+@keyframes n{0%{transform:rotate(-35deg)}25%{transform:rotate(20deg)}50%{transform:rotate(-12deg)}75%{transform:rotate(7deg)}90%{transform:rotate(-3deg)}100%{transform:rotate(0)}}
+@media (prefers-reduced-motion:reduce){.b,.n{animation:none}}
+</style>
+<circle cx="70" cy="70" r="69" fill="#1a2744"/>
+<g class="b" stroke="#c9a96e" fill="none">
+<circle cx="70" cy="70" r="62" stroke-width="1.2" opacity=".6"/>
+<path stroke-width="2" d="M70 8v7M70 125v7M8 70h7M125 70h7"/>
+<path stroke-width="1" opacity=".75" d="M26.2 26.2l4.2 4.2M113.8 26.2l-4.2 4.2M26.2 113.8l4.2-4.2M113.8 113.8l-4.2-4.2"/>
+</g>
+<circle cx="70" cy="70" r="50" fill="#121c34"/>
+<g class="n"><path d="M70 26l-4.5 44h9z" fill="#c9a96e"/><path d="M70 114l-4.5-44h9z" fill="#5b729f"/></g>
+<circle cx="70" cy="70" r="6" fill="#1a2744" stroke="#c9a96e" stroke-width="1.5"/>
+</svg>

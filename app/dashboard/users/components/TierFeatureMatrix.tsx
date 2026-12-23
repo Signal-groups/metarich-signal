@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { supabase } from "@/lib/supabase"
 import { CONSULTING_TOOLS } from "@/lib/consultingTools"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 // ──────────────────────────────────────
 // 타입
@@ -187,9 +188,7 @@ export default function TierFeatureMatrix({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-16">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-[#1a3a6e]" />
-      </div>
+      <LoadingScreen inline message="권한표를 불러오고 있습니다" />
     )
   }
 

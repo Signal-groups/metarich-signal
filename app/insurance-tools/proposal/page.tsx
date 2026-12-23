@@ -29,7 +29,7 @@ import {
 } from "lucide-react"
 import { supabase } from "../../../lib/supabase"
 import { ensureUserProfile } from "../../../lib/userProfile"
-import { canAccessProposalGenerator, isApprovedUser, normalizeRole, ROLE_PRIORITY } from "../../../lib/roles"
+import { canAccessProposalGenerator, isApprovedUser } from "../../../lib/roles"
 import LoadingScreen from "../../components/LoadingScreen"
 import { CATEGORY_SCENARIOS } from "./scenarioData"
 
@@ -697,7 +697,8 @@ function PdfDropZone({
     fd.append("categoryId", template.id)
 
     try {
-      const res = await fetch("/api/parse-proposal-pdf", { method: "POST", body: fd })
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch("/api/parse-proposal-pdf", { method: "POST", body: fd, headers: { Authorization: `Bearer ${session?.access_token ?? ""}` } })
       const json = await res.json()
       if (!res.ok || !json.ok) {
         setStatus("error")
@@ -3460,14 +3461,12 @@ export default function ProposalPage() {
       let { data: profile } = await supabase.from("users").select("*").eq("id", session.user.id).maybeSingle()
       if (!profile) profile = await ensureUserProfile(supabase, session.user)
 
-      const role = normalizeRole(profile)
       const approved = isApprovedUser(profile)
-      const isAgentOrAbove = ROLE_PRIORITY[role] >= ROLE_PRIORITY.agent
       const canUse = canAccessProposalGenerator(profile)
 
       let reason = "이용 권한이 없습니다."
       if (!approved) reason = "관리자 승인 후 이용할 수 있습니다."
-      else if (!isAgentOrAbove) reason = "설계사 등급 이상만 이용할 수 있습니다."
+      else reason = "제안서 생성은 권한을 받은 분만 이용할 수 있습니다. 필요하면 마스터에게 요청해 주세요."
 
       if (!alive) return
       setAllowed(canUse)

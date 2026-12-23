@@ -1155,7 +1155,7 @@ export default function FinancialPortfolioPage() {
     updateClient({
       name: c.name,
       age,
-      gender: c.gender === "female" || c.gender === "여성" || c.gender === "여" ? "여" : c.gender === "male" || c.gender === "남성" || c.gender === "남" ? "남" : c.gender || client.gender,
+      gender: c.gender === "F" || c.gender === "female" || c.gender === "여성" || c.gender === "여" ? "여" : c.gender === "M" || c.gender === "male" || c.gender === "남성" || c.gender === "남" ? "남" : c.gender || client.gender,
     })
     setCrmImportOpen(false)
     setCrmQuery("")
@@ -1487,7 +1487,7 @@ export default function FinancialPortfolioPage() {
                   if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) a--
                   return a
                 })() : null
-                const genderLabel = c.gender === "female" || c.gender === "여성" || c.gender === "여" ? "여" : c.gender === "male" || c.gender === "남성" || c.gender === "남" ? "남" : c.gender || ""
+                const genderLabel = c.gender === "F" || c.gender === "female" || c.gender === "여성" || c.gender === "여" ? "여" : c.gender === "M" || c.gender === "male" || c.gender === "남성" || c.gender === "남" ? "남" : c.gender || ""
                 return (
                   <button key={c.id} onClick={()=>applyCrmCustomer(c)} style={{ width:"100%", background:"transparent", border:"none", cursor:"pointer", padding:"11px 22px", display:"flex", alignItems:"center", gap:12, textAlign:"left", borderBottom:"1px solid #f1f5f9" }}
                     onMouseEnter={e=>(e.currentTarget.style.background="#f0f7ff")}

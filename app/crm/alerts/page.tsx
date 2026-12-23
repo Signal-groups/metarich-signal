@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 type CalEvent = {
   type: string
@@ -300,7 +301,7 @@ export default function AlertsPage() {
       </div>
 
       {loading ? (
-        <div className="card" style={{ padding: 80, textAlign: 'center', color: '#94a3b8' }}>불러오는 중...</div>
+        <LoadingScreen inline message="알림을 불러오고 있습니다" />
       ) : view === 'calendar' ? (
         <>
           {/* 대형 캘린더 */}

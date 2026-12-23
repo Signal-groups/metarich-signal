@@ -13,6 +13,7 @@ import {
   type ChartConfiguration,
 } from 'chart.js'
 import { supabase } from '../../../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 Chart.register(RadarController, RadialLinearScale, PointElement, LineElement, Filler, Tooltip, Legend)
 type CustomerRow = Record<string, unknown>
 type PolicyRow = Record<string, unknown> & { id?: string; company?: string; product_name?: string }
@@ -502,7 +503,7 @@ export default function CustomerReportPage() {
     })
   ), [coverages, policyById])
   const totals = useMemo(() => summarizeTargets(coverages), [coverages])
-  if (loading) return <div className="report-loading">보고서 데이터를 불러오는 중입니다.</div>
+  if (loading) return <LoadingScreen message="보고서 자료를 불러오고 있습니다" />
   if (!customer) return null
   const customerName = String(customer.name || '고객')
   const birthDate = compactDate(customer.birth_date)

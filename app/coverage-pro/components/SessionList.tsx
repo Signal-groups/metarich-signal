@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { listProSessions } from '../../../lib/coverageAnalysis/session'
 import type { ProSession } from '../../../lib/coverageAnalysis/types'
 import { supabase } from '../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 export default function SessionList({ onSelect }: { onSelect: (session: ProSession) => void }) {
   const [sessions, setSessions] = useState<ProSession[]>([])
@@ -30,7 +31,7 @@ export default function SessionList({ onSelect }: { onSelect: (session: ProSessi
   return (
     <div className="coverage-pro-card coverage-pro-card-pad">
       <div className="coverage-pro-section-title">이전 세션 이어하기</div>
-      {loading && <div className="coverage-pro-muted">저장된 분석 세션을 불러오는 중입니다.</div>}
+      {loading && <LoadingScreen inline message="저장된 분석을 불러오고 있습니다" />}
       {!loading && sessions.length === 0 && (
         <div className="coverage-pro-muted">이어갈 분석 세션이 없습니다.</div>
       )}

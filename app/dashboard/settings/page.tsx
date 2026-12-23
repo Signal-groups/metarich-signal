@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { supabase } from "../../../lib/supabase"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 type ChannelLinks = {
   kakao: string
@@ -80,9 +81,7 @@ export default function SettingsPage() {
   } as React.CSSProperties)
 
   if (loading) return (
-    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f8", color: "#9ab4c8", fontSize: 13 }}>
-      로딩 중...
-    </div>
+    <LoadingScreen />
   )
 
   return (

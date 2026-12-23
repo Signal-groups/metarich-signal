@@ -9,7 +9,7 @@ export type ConsultingTool = {
   cardColor: string;
   fixed?: boolean;
   staffOnly?: boolean;
-  access: "public" | "guest_approved" | "approved" | "office";
+  access: "public" | "guest_approved" | "approved" | "office" | "admin";
   guestVisible?: boolean;  // true = 미승인·게스트도 볼 수 있는 도구
   highlight?: boolean;
   isNew?: boolean;
@@ -175,7 +175,7 @@ export const CONSULTING_TOOLS: ConsultingTool[] = [
     cardColor: "border-amber-500 text-amber-700",
     fixed: true,
     staffOnly: true,
-    access: "approved",
+    access: "admin",
     highlight: true,
     isNew: true,
     premium: true,
@@ -362,7 +362,7 @@ export const CONSULTING_TOOLS: ConsultingTool[] = [
     label: "간편인수 확인",
     desc: "보험사별 인수 기준 참고 자료",
     icon: "checklist",
-    url: "/underwriting/index.html",
+    url: "/insurance-tools/underwriting",
     color: "border-sky-500",
     cardColor: "border-sky-500 text-sky-600",
     access: "guest_approved",

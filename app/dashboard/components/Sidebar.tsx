@@ -7,76 +7,16 @@ import type React from "react"
 import Calendar from "react-calendar"
 import 'react-calendar/dist/Calendar.css'
 import {
-  ArrowLeftRight,
-  BarChart3,
-  BookOpen,
-  Calculator,
-  CarFront,
-  ClipboardCheck,
-  FileSearch,
-  GraduationCap,
-  Home,
-  Hospital,
-  MessageSquareText,
-  MoreHorizontal,
-  PieChart,
-  Scale,
-  Search,
-  ShieldCheck,
-  Stethoscope,
-  ScrollText,
-  Users,
+  BookOpen, Bot, Building2, ClipboardList, FileText, GraduationCap, House, LayoutGrid, Menu,
+  MessageSquareText, Palette, Search, Settings, ShieldCheck, Smartphone, UserCog, Users, X,
 } from "lucide-react"
 import { supabase } from "../../../lib/supabase"
 import { useRouter } from "next/navigation"
 import { CONSULTING_TOOLS, CONSULTING_TOOL_GROUPS, DEFAULT_MENU_STATUS } from "../../../lib/consultingTools"
 import { MENU_LAYOUT_KEY, MENU_LAYOUT_LABELS, type MenuLayout, type MenuLayoutZone, defaultMenuLayout, isToolHidden, normalizeMenuLayout, orderToolsByLayout } from "../../../lib/menuLayout"
-import { canAccessCrm, canAccessOffice, canAccessClaim, canAccessBranding, normalizeRole, roleLabel, isApprovedUser } from "../../../lib/roles"
+import { canAccessCrm, canAccessOffice, canAccessClaim, canAccessBranding, canAccessProposalGenerator, normalizeRole, isApprovedUser } from "../../../lib/roles"
 import LibrarySearchPopup from "./LibrarySearchPopup"
-
-function ToolIcon({ icon }: { icon: string }) {
-  const className = "h-5 w-5"
-  switch (icon) {
-    case "cafe":
-      return <BookOpen className={className} />
-    case "search":
-      return <Search className={className} />
-    case "hospital":
-      return <Hospital className={className} />
-    case "crash":
-      return <Scale className={className} />
-    case "chart":
-      return <BarChart3 className={className} />
-    case "calculator-car":
-      return <CarFront className={className} />
-    case "code":
-      return <FileSearch className={className} />
-    case "compare":
-      return <ArrowLeftRight className={className} />
-    case "surgery":
-      return <Stethoscope className={className} />
-    case "document":
-      return <ScrollText className={className} />
-    case "checklist":
-      return <ClipboardCheck className={className} />
-    case "shield":
-      return <ShieldCheck className={className} />
-    case "calculator":
-      return <Calculator className={className} />
-    case "finance":
-      return <PieChart className={className} />
-    case "exam":
-      return <GraduationCap className={className} />
-    case "dm":
-      return <ScrollText className={className} />
-    case "직원관리":
-      return <Users className={className} />
-    case "시험":
-      return <GraduationCap className={className} />
-    default:
-      return <Search className={className} />
-  }
-}
+import ToolIcon from "./ToolIcon"
 
 export default function Sidebar({
   user, selectedDate, onDateChange, mode, onBack,
@@ -106,15 +46,9 @@ export default function Sidebar({
   const canUseClaim = canAccessClaim(user);
   const canUseBranding = canAccessBranding(user);
 
-  const getRankDisplay = (role: string) => {
-    if (!isApproved) return '게스트(승인대기)';
-    return roleLabel({ ...user, role });
-  };
-
   const [menuStatus, setMenuStatus] = useState<any>(externalMenuStatus || DEFAULT_MENU_STATUS);
   const [isEditMode, setIsEditMode] = useState(false);
   const [menuModalTab, setMenuModalTab] = useState<'tools' | 'layout'>('tools');
-  const [recentCustsOpen, setRecentCustsOpen] = useState(true);
   const activeMenuLayout = useMemo(() => normalizeMenuLayout(menuLayout), [menuLayout]);
   const [layoutDraft, setLayoutDraft] = useState<MenuLayout>(() => activeMenuLayout);
   const [draggedTool, setDraggedTool] = useState<{ id: string; from: MenuLayoutZone } | null>(null);
@@ -197,6 +131,7 @@ export default function Sidebar({
     if (tool.staffOnly && !isApproved) return false;
     if (!isApproved) return tool.guestVisible === true;
     // "office" 접근 레벨: 설계사 이상 + 사무실업무(office_access) 체크된 경우만 노출. fixed=true 항목은 항상 노출
+    if (tool.access === "admin") return canAccessProposalGenerator(user);
     if (tool.access === "office") return canUseOffice && (tool.fixed || menuStatus[tool.id] || isEditMode);
     if (tool.access === "approved") return isStaff && (tool.fixed || menuStatus[tool.id] || isEditMode);
     if (tool.access === "guest_approved") return isApproved && (tool.fixed || menuStatus[tool.id] || isEditMode);
@@ -206,7 +141,7 @@ export default function Sidebar({
     visibleConsultTools.filter((tool) => activeMenuLayout.desktopSidebar.includes(tool.id)),
     activeMenuLayout.desktopSidebar
   );
-  const highlightTools: typeof visibleConsultTools = [];
+  const quickTools = sidebarLayoutTools.filter((tool) => !["show_dm", "show_exam"].includes(tool.id));
 
   const moveLayoutTool = (toolId: string, targetZone: MenuLayoutZone) => {
     setLayoutDraft((prev) => {
@@ -292,20 +227,8 @@ export default function Sidebar({
     setIsOpen(false);
   };
 
-  const openInsuranceCafe = () => {
-    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    const url = isMobile ? "https://m.cafe.naver.com/signal1035" : "https://cafe.naver.com/signal1035";
-    window.open(url, "_blank", "noopener,noreferrer");
-    setIsOpen(false);
-  };
-
   const openCustomerSupportApp = () => {
     window.open("https://drive.google.com/file/d/1VWrxYq8sal3CB-c7eRv-mKQOocfw_IIa/view?usp=sharing", "_blank", "noopener,noreferrer");
-    setIsOpen(false);
-  };
-
-  const openInsuranceChat = () => {
-    window.open("https://open.kakao.com/o/g8ND5toi", "_blank", "noopener,noreferrer");
     setIsOpen(false);
   };
 
@@ -345,249 +268,83 @@ export default function Sidebar({
     setIsOpen(false);
   };
 
-  const openToolById = (toolId: string) => {
-    const tool = CONSULTING_TOOLS.find((item) => item.id === toolId);
-    if (tool) handleLinkClick(tool);
-  };
-
   return (
     <>
-      {isOpen && (
-        <button
-          onClick={() => setIsOpen(false)}
-          className="fixed top-5 left-5 z-[60] bg-[#1a3a6e] text-white px-4 py-3 rounded-2xl shadow-lg font-bold text-[10px] transition-all active:scale-90 lg:hidden"
-        >
-          닫기
-        </button>
-      )}
-
-      <aside className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-[#0a3268] shadow-xl transition-all duration-300 ${isOpen ? 'w-[300px] translate-x-0' : 'w-0 -translate-x-full lg:w-[300px] lg:translate-x-0'}`}>
-        <div className={`flex flex-col h-full ${!isOpen && 'hidden lg:flex'}`}>
-          {/* Brand Logo Section */}
-          <div className="flex flex-shrink-0 justify-center px-7 pb-5 pt-6">
-            <img
-              src="/bohum-logo-sidebar.png"
-              alt="보험의 기준"
-              className="block h-[64px] w-[202px] object-contain"
-            />
+      <aside className={`im im-side fixed inset-y-0 left-0 z-50 flex w-[280px] flex-col transition-transform duration-300 lg:w-[260px] lg:transition-none lg:visible lg:translate-x-0 ${isOpen ? 'translate-x-0' : 'invisible -translate-x-full'}`}>
+        <div className="flex h-full flex-col">
+          <div className="flex flex-shrink-0 items-center justify-between px-5 pb-3 pt-5">
+            <img src="/bohum-logo-sidebar.png" alt="보험의 기준" className="block h-[50px] w-auto object-contain" />
+            <button aria-label="메뉴 닫기" onClick={() => setIsOpen(false)} className="grid h-11 w-11 place-items-center rounded-lg text-white/80 hover:bg-white/10 lg:hidden">
+              <X size={22} aria-hidden />
+            </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-4 py-2 space-y-6 no-scrollbar">
-            {/* User Profile Section */}
-            <div className="hidden bg-white/5 p-4 rounded-2xl flex-col gap-2 transition-all hover:bg-white/10 cursor-pointer" onClick={() => { router.push('/dashboard'); setIsOpen(false); }}>
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-full bg-[#2563eb] flex items-center justify-center text-white font-bold text-lg">
-                  {user?.name?.[0] || 'U'}
-                </div>
-                <div className="flex flex-col overflow-hidden">
-                  <span className="text-white font-bold text-sm truncate">{user?.name || "사용자"}</span>
-                  <span className="text-white/50 text-[10px] truncate">{getRankDisplay(user?.role)}</span>
-                </div>
-              </div>
-            </div>
-
-            {/* Navigation List */}
-            <nav className="space-y-1">
-              <p className="px-2 mb-2 text-[12px] font-bold tracking-widest text-white/40">메인</p>
-
-              <NavItem
-                icon="홈"
-                label="홈"
-                active={mode === 'consulting' && !activeTab}
-                onClick={openConsulting}
-              />
-
-              <NavItem
-                icon="document"
-                iconNode={<ScrollText className="h-5 w-5 opacity-80" />}
-                label="보험회사 정보(공시실)"
-                active={false}
-                onClick={() => {
-                  window.open(`${window.location.origin}/gongsi.html`, "_blank", "noopener,noreferrer");
-                  setIsOpen(false);
-                }}
-              />
-
-              {canUseOffice && (
-                <NavItem
-                  icon="업무"
-                  iconNode={<MessageSquareText className="h-5 w-5 opacity-80" />}
-                  label="사무실업무"
-                  active={mode === 'office'}
-                  onClick={openOffice}
-                />
-              )}
-
-              {canUseCrm && (
-                <NavItem
-                  icon="CRM"
-                  label="CRM 고객관리"
-                  active={false}
-                  onClick={openCrm}
-                  badge="PREMIUM"
-                />
-              )}
-
-              {isApproved && (
-                <NavItem
-                  icon="dm"
-                  iconNode={<ScrollText className="h-5 w-5 opacity-80" />}
-                  label="고객 DM 발송"
-                  active={false}
-                  onClick={openContentStudio}
-                />
-              )}
-
-              <NavItem
-                icon="자료"
-                iconNode={<Search className="h-5 w-5 opacity-80" />}
-                label="자료조회"
-                active={false}
-                onClick={openInsuranceLibrary}
-              />
-
-              <NavItem
-                icon="exam"
-                label="자격시험"
-                active={false}
-                onClick={() => {
-                  window.open(`${window.location.origin}/exam-hub/index.html`, "_blank", "noopener,noreferrer");
-                  setIsOpen(false);
-                }}
-              />
-
+          <div className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-2">
+            <nav aria-label="주 메뉴">
+              <NavItem icon={<House />} label="홈" active={mode === 'consulting' && !activeTab} onClick={openConsulting} />
+              <NavItem icon={<Building2 />} label="보험회사 공시실" onClick={() => {
+                window.open(`${window.location.origin}/gongsi.html`, "_blank", "noopener,noreferrer");
+                setIsOpen(false);
+              }} />
+              {canUseOffice && <NavItem icon={<ClipboardList />} label="사무실업무" active={mode === 'office'} onClick={openOffice} />}
+              {canUseCrm && <NavItem icon={<Users />} label="고객관리" onClick={openCrm} />}
+              {isApproved && <NavItem icon={<MessageSquareText />} label="고객 DM 발송" onClick={openContentStudio} />}
+              <NavItem icon={<Search />} label="자료조회" onClick={openInsuranceLibrary} />
+              <NavItem icon={<GraduationCap />} label="자격시험" onClick={openExamHub} />
               {!canUseCrm && (
-                <NavItem
-                  icon="가이드"
-                  iconNode={<BookOpen className="h-5 w-5 opacity-80" />}
-                  label="사용가이드"
-                  active={false}
-                  onClick={() => {
-                    window.open("/guide.html", "_blank", "width=1100,height=800,menubar=no,toolbar=no,location=no");
-                    setIsOpen(false);
-                  }}
-                />
+                <NavItem icon={<BookOpen />} label="사용가이드" onClick={() => {
+                  window.open("/guide.html", "_blank", "width=1100,height=800,menubar=no,toolbar=no,location=no");
+                  setIsOpen(false);
+                }} />
               )}
 
-              {sidebarLayoutTools.filter((tool) => !["show_dm", "show_exam"].includes(tool.id)).length > 0 && (
+              {quickTools.length > 0 && (
                 <>
-                  <p className="px-2 mb-2 mt-5 text-[12px] font-bold tracking-widest text-white/40">빠른 메뉴</p>
-                  {sidebarLayoutTools
-                    .filter((tool) => !["show_dm", "show_exam"].includes(tool.id))
-                    .map((tool) => (
-                      <NavItem
-                        key={tool.id}
-                        icon={tool.icon}
-                        iconNode={<ToolIcon icon={tool.icon} />}
-                        label={tool.title}
-                        active={false}
-                        onClick={() => handleLinkClick(tool)}
-                        badge={tool.premium ? "PREMIUM" : undefined}
-                      />
-                    ))}
+                  <p className="im-side-group">빠른 메뉴</p>
+                  {quickTools.map((tool) => (
+                    <NavItem key={tool.id} icon={<ToolIcon icon={tool.icon} />} label={tool.title} onClick={() => handleLinkClick(tool)} />
+                  ))}
                 </>
               )}
 
-              {(canUseClaim || canUseBranding || isMaster) && (
-                <p className="px-2 mb-2 mt-5 text-[12px] font-bold tracking-widest text-white/40">업무</p>
-              )}
-
-              {canUseClaim && (
-                <NavItem
-                  icon="청구"
-                  label="보험금 청구 자동화"
-                  active={false}
-                  onClick={showClaimAutomationStatus}
-                  badge="PRO"
-                />
-              )}
-
-              {canUseClaim && (
-                <NavItem
-                  icon="AI"
-                  label="AI 자동화 도구"
-                  active={false}
-                  onClick={showAiAutomationStatus}
-                  badge="PRO"
-                />
-              )}
-
+              {(canUseClaim || canUseBranding || isMaster) && <p className="im-side-group">업무</p>}
+              {canUseClaim && <NavItem icon={<FileText />} label="보험금 청구 자동화" badge="준비 중" onClick={showClaimAutomationStatus} />}
+              {canUseClaim && <NavItem icon={<Bot />} label="AI 자동화 도구" badge="준비 중" onClick={showAiAutomationStatus} />}
               {canUseBranding && (
-                <NavItem
-                  icon="🎨"
-                  label="설계사 브랜딩 AI"
-                  active={activeTab === 'branding'}
-                  onClick={() => { if (onTabChange) onTabChange('branding'); setIsOpen(false); }}
-                  badge="PRO"
-                />
+                <NavItem icon={<Palette />} label="설계사 브랜딩 AI" active={activeTab === 'branding'} onClick={() => { if (onTabChange) onTabChange('branding'); setIsOpen(false); }} />
               )}
-
-              {isMaster && (
-                <NavItem
-                  icon="설정"
-                  label="메뉴 배치 관리"
-                  active={isConsultModalOpen}
-                  onClick={() => setIsConsultModalOpen(true)}
-                  badge="MASTER"
-                />
-              )}
-
-              {isMaster && (
-                <NavItem
-                  icon="직원관리"
-                  label="회원관리"
-                  active={false}
-                  onClick={() => window.open(`${window.location.origin}/dashboard/users`, "_blank", "noopener,noreferrer")}
-                />
-              )}
+              {isMaster && <NavItem icon={<LayoutGrid />} label="메뉴 배치 관리" active={isConsultModalOpen} onClick={() => setIsConsultModalOpen(true)} />}
+              {isMaster && <NavItem icon={<UserCog />} label="회원관리" onClick={() => window.open(`${window.location.origin}/dashboard/users`, "_blank", "noopener,noreferrer")} />}
             </nav>
 
-            {/* 최근 상담 고객 */}
-            {canUseCrm && recentCustomers && recentCustomers.length > 0 && (
-              <div className="mt-1">
-                {/* 토글 헤더 */}
-                <button
-                  onClick={() => setRecentCustsOpen(prev => !prev)}
-                  className="flex w-full items-center justify-between px-2 mb-1 group"
-                >
-                  <p className="text-[12px] font-bold tracking-widest text-white/40 group-hover:text-white/50 transition-colors">최근 상담 고객</p>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); window.open(`${window.location.origin}/crm/customers`, "_blank", "noopener,noreferrer"); setIsOpen(false); }}
-                      className="text-[9px] font-bold text-white/25 hover:text-white/60 transition-colors"
-                    >
-                      전체 →
-                    </button>
-                    <span className={`text-white/25 text-[10px] transition-transform duration-200 ${recentCustsOpen ? 'rotate-180' : ''}`}>▼</span>
-                  </div>
-                </button>
-                {/* 고객 목록 */}
-                {recentCustsOpen && (
-                  <div className="space-y-0.5">
-                    {recentCustomers.slice(0, 5).map((c: any) => (
-                      <button
-                        key={c.id}
-                        onClick={() => { window.open(`${window.location.origin}/crm/customers/${c.id}`, "_blank", "noopener,noreferrer"); setIsOpen(false); }}
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left hover:bg-white/10 transition-colors"
-                      >
-                        <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-[10px] font-black text-white">
-                          {(c.name || '?')[0]}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-bold text-white/85">{c.name || '이름 없음'}</p>
-                          {c.status && <p className="text-[11px] text-white/35 truncate">{c.status}</p>}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
+            {canUseCrm && recentCustomers?.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between">
+                  <p className="im-side-group" style={{ marginTop: 0 }}>최근 상담 고객</p>
+                  <button
+                    onClick={() => { window.open(`${window.location.origin}/crm/customers`, "_blank", "noopener,noreferrer"); setIsOpen(false); }}
+                    className="min-h-[36px] px-3 text-[12.5px] text-white/70 hover:text-white"
+                  >
+                    전체 보기
+                  </button>
+                </div>
+                {recentCustomers.slice(0, 5).map((c: any) => (
+                  <button
+                    key={c.id}
+                    onClick={() => { window.open(`${window.location.origin}/crm/customers/${c.id}`, "_blank", "noopener,noreferrer"); setIsOpen(false); }}
+                    className="im-nav"
+                    style={{ minHeight: 40 }}
+                  >
+                    <span className="truncate">{c.name || '이름 없음'}</span>
+                  </button>
+                ))}
               </div>
             )}
 
             {isApproved && mode === 'office' && (
               <div className="space-y-4">
                 {/* Calendar Card */}
-                <div className="bg-white rounded-2xl p-2 shadow-lg">
+                <div className="bg-white rounded-xl p-2 text-[#1a2744]">
                   <Calendar 
                     onChange={(d: any) => onDateChange(d)} 
                     value={selectedDate} 
@@ -598,15 +355,15 @@ export default function Sidebar({
                 </div>
 
                 {/* Performance Card */}
-                <div className="bg-gradient-to-br from-[#1e40af] to-[#0ea5e9] p-5 rounded-2xl shadow-lg text-white">
-                  <p className="text-[9px] text-white/60 font-bold tracking-widest mb-3 text-center">최근 3개월 평균</p>
+                <div className="bg-white/10 p-4 rounded-xl text-white">
+                  <p className="text-[12px] text-white/70 font-bold tracking-widest mb-3 text-center">최근 3개월 평균</p>
                   <div className="grid grid-cols-2 gap-3 text-center">
                     <div className="border-r border-white/10">
-                      <p className="text-[8px] opacity-60 font-bold">월평균 금액</p>
+                      <p className="text-[12px] opacity-75 font-bold">월평균 금액</p>
                       <p className="text-lg font-montserrat font-black">{threeMonthAvg.amt.toLocaleString()}만</p>
                     </div>
                     <div>
-                      <p className="text-[8px] opacity-60 font-bold">월평균 건수</p>
+                      <p className="text-[12px] opacity-75 font-bold">월평균 건수</p>
                       <p className="text-lg font-montserrat font-black">{threeMonthAvg.cnt}건</p>
                     </div>
                   </div>
@@ -614,98 +371,70 @@ export default function Sidebar({
 
                 {/* Instruction Box */}
                 <div className="bg-white/5 p-4 rounded-2xl border border-white/10 flex flex-col gap-2">
-                  <p className="text-[10px] font-bold text-white/40 tracking-widest">전달사항</p>
+                  <p className="text-[12px] font-bold text-white/70">전달사항</p>
                   <textarea 
                     value={dailyAdminNotice} 
                     onChange={(e) => isAdmin && saveDailyNotice(e.target.value)} 
                     readOnly={!isAdmin} 
-                    className="w-full bg-transparent text-[11px] font-medium outline-none resize-none leading-relaxed text-white/80 min-h-[80px]" 
+                    className="w-full bg-transparent text-[14px] font-medium outline-none resize-none leading-relaxed text-white/80 min-h-[80px]" 
                   />
                 </div>
               </div>
             )}
           </div>
 
-          {/* Sidebar Footer */}
-          <div className="p-4 flex-shrink-0 space-y-2">
-            <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 text-center shadow-sm">
-              <p className="text-[10px] font-black tracking-wide text-[#d4af37]">관리자 문의</p>
-              <a href="tel:01034302565" className="mt-1 block text-[14px] font-black text-white">
-                010-3430-2565
-              </a>
+          <div className="flex-shrink-0 border-t border-white/15 px-3 py-3">
+            <NavItem icon={<Smartphone />} label="고객관리 서포트앱" onClick={openCustomerSupportApp} />
+            <NavItem icon={<Settings />} label="설정" onClick={() => router.push("/dashboard/settings")} />
+            <div className="mt-2 flex items-center justify-between gap-2 px-3 text-[13px] text-white/70">
+              <span className="min-w-0 truncate">{[user?.name, user?.department_name || user?.headquarter_name || "메타리치 시그널그룹"].filter(Boolean).join(" · ")}</span>
+              <button onClick={async () => { await supabase.auth.signOut(); router.replace("/login") }} className="min-h-[36px] shrink-0 text-white/80 underline underline-offset-4 hover:text-white">로그아웃</button>
             </div>
-            <button
-              onClick={openCustomerSupportApp}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2563eb] px-3 py-3 text-[12px] font-black text-white shadow-[0_8px_20px_rgba(37,99,235,0.28)] transition-colors hover:bg-[#1d4ed8]"
-            >
-              <span className="rounded-md bg-white px-2 py-1 text-[10px] font-black text-[#2563eb]">APP</span>
-              고객관리 서포트앱
-            </button>
-            <button
-              onClick={() => router.push("/dashboard/settings")}
-              style={{ width: "100%", padding: "7px 12px", borderRadius: 8, background: "rgba(55,138,221,0.1)", border: "0.5px solid rgba(55,138,221,0.2)", color: "rgba(255,255,255,0.5)", fontSize: 11, fontWeight: 500, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, marginBottom: 4 }}
-            >⚙️ 설정</button>
-            <button onClick={async () => { await supabase.auth.signOut(); router.replace("/login") }} className="w-full bg-white/5 text-white/40 py-3 rounded-xl font-bold text-[10px] uppercase hover:bg-white/10 transition-colors">
-              로그아웃
-            </button>
-            <div className="text-[10px] text-white/20 text-center font-light">
-              {user?.name || ""}<br/>{user?.department_name || user?.headquarter_name || "메타리치 시그널그룹"}
-            </div>
+            <a href="tel:01034302565" className="flex min-h-[36px] items-center px-3 text-[13px] text-white/70 hover:text-white">관리자 문의 010-3430-2565</a>
           </div>
         </div>
       </aside>
 
-      <div
-        className={`${isOpen ? 'hidden' : 'block'} fixed inset-x-0 bottom-0 z-[55] border-t border-slate-200 bg-white/95 px-3 pt-2 shadow-[0_-8px_24px_rgba(15,23,42,.12)] backdrop-blur lg:hidden`}
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 8px)' }}
-      >
-        <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
-          <MobileNavButton label="홈" active={mode === 'consulting' && !isOpen} onClick={openConsulting}>
-            <Home className="h-5 w-5" />
-          </MobileNavButton>
-          <MobileNavButton label="공시실" onClick={() => window.open('/gongsi.html', '_blank')}>
-            <FileSearch className="h-5 w-5" />
-          </MobileNavButton>
-          <MobileNavButton label="고객조회" onClick={() => window.open('/mobile', '_blank')}>
-            <ShieldCheck className="h-5 w-5" />
-          </MobileNavButton>
-          <MobileNavButton label="메뉴" active={isOpen} onClick={() => setIsOpen(true)}>
-            <MoreHorizontal className="h-5 w-5" />
-          </MobileNavButton>
-        </div>
-      </div>
+      {!isOpen && (
+        <nav className="im im-tabbar" aria-label="빠른 이동">
+          <button className={mode === 'consulting' && !activeTab ? 'on' : ''} onClick={openConsulting}><House size={21} aria-hidden />홈</button>
+          <button onClick={() => window.open('/gongsi.html', '_blank')}><Building2 size={21} aria-hidden />공시실</button>
+          <button onClick={() => window.open('/mobile', '_blank')}><ShieldCheck size={21} aria-hidden />고객조회</button>
+          <button onClick={() => setIsOpen(true)}><Menu size={21} aria-hidden />메뉴</button>
+        </nav>
+      )}
 
       {isConsultModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
-          <div className="bg-white w-full max-w-[1180px] max-h-[92vh] rounded-[2rem] border-4 border-black overflow-hidden shadow-2xl flex flex-col">
+          <div className="bg-white w-full max-w-[1180px] max-h-[92vh] rounded-2xl overflow-hidden shadow-2xl flex flex-col">
 
             {/* ── 헤더 ── */}
-            <div className="bg-black px-6 py-4 flex items-center justify-between gap-4 flex-shrink-0">
+            <div className="bg-[#1a2744] px-4 py-3 flex flex-wrap items-center justify-between gap-4 flex-shrink-0">
               {/* 탭 */}
               <div className="flex items-center gap-1">
                 {isMaster ? (
                   <>
                     <button
                       onClick={() => setMenuModalTab('tools')}
-                      className={`px-4 py-1.5 rounded-full text-[12px] font-black transition ${menuModalTab === 'tools' ? 'bg-[#d4af37] text-black' : 'bg-white/10 text-white/50 hover:text-white'}`}
+                      className={`px-4 py-1.5 rounded-full text-[12px] font-black transition ${menuModalTab === 'tools' ? 'bg-[#c9a96e] text-black' : 'bg-white/10 text-white/50 hover:text-white'}`}
                     >
-                      🛠 도구 관리
+                      도구 관리
                     </button>
                     <button
                       onClick={() => setMenuModalTab('layout')}
-                      className={`px-4 py-1.5 rounded-full text-[12px] font-black transition ${menuModalTab === 'layout' ? 'bg-[#d4af37] text-black' : 'bg-white/10 text-white/50 hover:text-white'}`}
+                      className={`px-4 py-1.5 rounded-full text-[12px] font-black transition ${menuModalTab === 'layout' ? 'bg-[#c9a96e] text-black' : 'bg-white/10 text-white/50 hover:text-white'}`}
                     >
-                      🗂 메뉴 배치
+                      메뉴 배치
                     </button>
                   </>
                 ) : (
-                  <span className="text-[#d4af37] font-black text-xl tracking-tighter">메뉴 배치 관리</span>
+                  <span className="text-[#c9a96e] font-black text-xl tracking-tighter">메뉴 배치 관리</span>
                 )}
               </div>
               {/* 오른쪽 버튼 */}
               <div className="flex items-center gap-3">
                 {isMaster && menuModalTab === 'tools' && (
-                  <button onClick={() => setIsEditMode(!isEditMode)} className={`text-[11px] px-3 py-1 rounded-full font-black ${isEditMode ? 'bg-[#d4af37] text-black' : 'bg-white/10 text-white/50 border border-white/20'}`}>
+                  <button onClick={() => setIsEditMode(!isEditMode)} className={`text-[11px] px-3 py-1 rounded-full font-black ${isEditMode ? 'bg-[#c9a96e] text-black' : 'bg-white/10 text-white/50 border border-white/20'}`}>
                     {isEditMode ? "완료" : "편집"}
                   </button>
                 )}
@@ -714,12 +443,12 @@ export default function Sidebar({
                     <button type="button" onClick={resetMenuLayout} className="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-[11px] font-black text-white/70 hover:bg-white/20">
                       기본값
                     </button>
-                    <button type="button" onClick={saveMenuLayout} className="rounded-xl bg-[#d4af37] px-4 py-1.5 text-[11px] font-black text-black hover:bg-[#c49a52]">
+                    <button type="button" onClick={saveMenuLayout} className="rounded-xl bg-[#c9a96e] px-4 py-1.5 text-[11px] font-black text-black hover:bg-[#c49a52]">
                       배치 저장
                     </button>
                   </div>
                 )}
-                <button onClick={() => setIsConsultModalOpen(false)} className="text-[#d4af37] text-2xl font-black leading-none">×</button>
+                <button onClick={() => setIsConsultModalOpen(false)} className="text-[#c9a96e] text-2xl font-black leading-none">×</button>
               </div>
             </div>
 
@@ -750,7 +479,7 @@ export default function Sidebar({
                               supabase.from("team_settings").upsert({ key: k, value: String(updates[k]) }, { onConflict: "key" })
                             ));
                           }}
-                          className="text-[10px] px-3 py-1 rounded-full font-black bg-white text-slate-700 border border-slate-200 hover:bg-[#d4af37] hover:text-black transition"
+                          className="text-[10px] px-3 py-1 rounded-full font-black bg-white text-slate-700 border border-slate-200 hover:bg-[#c9a96e] hover:text-black transition"
                         >
                           {preset.label}
                         </button>
@@ -775,12 +504,12 @@ export default function Sidebar({
                               <div key={item.id} className="relative">
                                 <button
                                   onClick={() => handleLinkClick(item)}
-                                  className={`w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 border-2 ${item.color} rounded-2xl bg-white hover:bg-black hover:text-[#d4af37] transition-all ${!item.fixed && !menuStatus[item.id] && 'opacity-30'}`}
+                                  className={`w-full min-h-[60px] flex items-center gap-3 px-4 py-2.5 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition-all ${!item.fixed && !menuStatus[item.id] && 'opacity-30'}`}
                                 >
                                   <ToolIcon icon={item.icon} />
                                   <span className="text-[12px] font-black text-left leading-tight">{item.label}</span>
                                   {item.premium && (
-                                    <span className="ml-auto rounded-full bg-[linear-gradient(120deg,#ff4d6d,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)] px-2 py-0.5 text-[8px] font-black text-white shadow-sm">
+                                    <span className="ml-auto rounded-full bg-[#1a2744] px-2 py-0.5 text-[8px] font-black text-white shadow-sm">
                                       PREMIUM
                                     </span>
                                   )}
@@ -854,7 +583,7 @@ export default function Sidebar({
                                     <p className="truncate text-[9px] font-bold text-slate-400">{tool.label}</p>
                                   </div>
                                   {tool.premium && (
-                                    <span className="rounded-full bg-[linear-gradient(120deg,#ff4d6d,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)] px-2 py-0.5 text-[8px] font-black text-white shadow-sm">
+                                    <span className="rounded-full bg-[#1a2744] px-2 py-0.5 text-[8px] font-black text-white shadow-sm">
                                       PREMIUM
                                     </span>
                                   )}
@@ -903,59 +632,12 @@ export default function Sidebar({
   );
 }
 
-function MobileNavButton({ children, label, active, disabled, onClick }: { children: React.ReactNode; label: string; active?: boolean; disabled?: boolean; onClick: () => void }) {
+function NavItem({ icon, label, active, onClick, badge }: { icon: React.ReactNode; label: string; active?: boolean; onClick: () => void; badge?: string }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-black transition-all active:scale-95 ${
-        active ? 'bg-[#1a3a6e] text-white shadow-lg shadow-blue-950/20' : 'text-slate-500 hover:bg-slate-100'
-      } ${disabled ? 'opacity-35' : ''}`}
-    >
-      {children}
+    <button onClick={onClick} className={`im-nav ${active ? 'on' : ''}`} aria-current={active ? 'page' : undefined}>
+      {icon}
       <span>{label}</span>
-    </button>
-  );
-}
-
-function NavItem({ icon, label, active, onClick, variant, badge, iconNode, arrow }: { icon: string, label: string, active?: boolean, onClick: () => void, variant?: "naver" | "kakao" | "support", badge?: string, iconNode?: React.ReactNode, arrow?: boolean }) {
-  const variantClass =
-    variant === "naver"
-      ? "bg-[#03c75a] text-white hover:bg-[#02b150] shadow-lg shadow-emerald-950/20"
-      : variant === "kakao"
-        ? "bg-[#FEE500] text-[#191919] hover:bg-[#f4d900] shadow-lg shadow-yellow-950/20"
-        : variant === "support"
-          ? "bg-[#2563eb] text-white hover:bg-[#1d4ed8] shadow-lg shadow-blue-950/20"
-          : active
-            ? "bg-white/15 text-white"
-            : "text-white/60 hover:text-white hover:bg-white/5";
-
-  const iconClass =
-    variant === "naver"
-      ? "bg-white text-[#03c75a] font-black rounded-md w-6 h-6 flex items-center justify-center text-[15px]"
-      : variant === "kakao"
-        ? "bg-[#191919] text-[#FEE500] font-black rounded-full w-6 h-6 flex items-center justify-center text-[13px]"
-        : variant === "support"
-          ? "bg-white text-[#2563eb] font-black rounded-md px-1.5 h-6 flex items-center justify-center text-[10px]"
-          : `text-lg transition-transform duration-200 ${active ? 'scale-110' : 'group-hover:scale-110'}`;
-
-  return (
-    <button
-      onClick={onClick}
-      className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl transition-all duration-200 group ${variantClass}`}
-    >
-      <span className={iconClass}>{iconNode ?? icon}</span>
-      <span className={`text-[15px] ${variant ? 'font-black' : 'font-semibold'}`}>{label}</span>
-      <span className="ml-auto flex items-center gap-2">
-        {badge && (
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-            badge === "PREMIUM"
-              ? "bg-[linear-gradient(120deg,#ff4d6d,#f59e0b,#22c55e,#06b6d4,#6366f1,#d946ef)] text-white shadow-sm"
-              : "bg-white/20 text-white"
-          }`}>{badge}</span>
-        )}
-        {arrow && <span className="text-[10px] opacity-50">→</span>}
-      </span>
+      {badge && <span className="badge">{badge}</span>}
     </button>
   )
 }

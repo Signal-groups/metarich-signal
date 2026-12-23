@@ -5,26 +5,10 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { Radar, RadarChart, PolarAngleAxis, PolarGrid, ResponsiveContainer } from 'recharts'
 import { supabase } from '../../../../lib/supabase'
-
-const statusLabels: Record<string, string> = {
-  new: '신규',
-  analysis: '분석',
-  consulting: '상담',
-  proposal: '제안',
-  hold: '보류',
-  contracted: '계약',
-  managing: '관리',
-}
-
-const statusBadges: Record<string, string> = {
-  new: 'badge-gray',
-  analysis: 'badge-blue',
-  consulting: 'badge-yellow',
-  proposal: 'badge-purple',
-  hold: 'badge-red',
-  contracted: 'badge-green',
-  managing: 'badge-cyan',
-}
+import LoadingScreen from '@/app/components/LoadingScreen'
+import { canAccessProposalGenerator } from '@/lib/roles'
+import { plainTags } from '@/lib/customerKind'
+import { KindBadge, KindField, STATUSES, StatusBadge } from '../../crmShared'
 
 const relationLabel: Record<string, string> = {
   spouse: '배우자',
@@ -95,6 +79,7 @@ export default function CustomerDetailPage() {
   const [activeScenario, setActiveScenario] = useState<string | null>(null)
   const [remodelHistory, setRemodelHistory] = useState<any[]>([])
   const [remodelLoading, setRemodelLoading] = useState(false)
+  const [canPropose, setCanPropose] = useState(false) // 리모델링 제안 이력은 보장제안 권한이 있는 사람만
 
   const dmTemplates = [
     { id: 'birthday', title: '생일 축하', content: (name: string, adv: string, ph: string) => `${name} 고객님, 생일을 진심으로 축하드립니다!\n\n항상 건강하고 행복하세요.\n\n담당자 ${adv} ${ph}` },
@@ -111,7 +96,8 @@ export default function CustomerDetailPage() {
       return
     }
 
-    const { data: userData } = await supabase.from('users').select('name, phone').eq('id', session.user.id).single()
+    const { data: userData } = await supabase.from('users').select('*').eq('id', session.user.id).single()
+    setCanPropose(canAccessProposalGenerator({ ...userData, email: session.user.email }))
     setAdvisorName(userData?.name || session.user.email?.split('@')[0] || '담당자')
     setAdvisorPhone(userData?.phone || '')
 
@@ -192,7 +178,7 @@ export default function CustomerDetailPage() {
 
   // 리모델링 이력 탭 전환 시 로드
   useEffect(() => {
-    if (tab !== 'remodel' || !id) return
+    if (tab !== 'remodel' || !id || !canPropose) return
     setRemodelLoading(true)
     supabase
       .from('coverage_remodel_proposals')
@@ -203,11 +189,11 @@ export default function CustomerDetailPage() {
         setRemodelHistory(data ?? [])
         setRemodelLoading(false)
       })
-  }, [tab, id])
+  }, [tab, id, canPropose])
 
   const saveCustomer = async () => {
     setSaving(true)
-    await supabase.from('customers').update({
+    const { error } = await supabase.from('customers').update({
       name: editForm.name,
       phone: editForm.phone,
       birth_date: editForm.birth_date || null,
@@ -226,6 +212,11 @@ export default function CustomerDetailPage() {
       indemnity_renewal_date: (editForm as any).indemnity_renewal_date || null,
       updated_at: new Date().toISOString(),
     }).eq('id', id).eq('advisor_id', customer.advisor_id)
+    if (error) {
+      setSaving(false)
+      alert(error.message.includes('unique') ? '같은 연락처의 고객이 이미 있어 저장하지 못했습니다.' : `저장하지 못했습니다. 입력한 내용은 그대로 있으니 다시 시도해 주세요.\n(${error.message})`)
+      return
+    }
     setCustomer({ ...customer, ...editForm })
     setEditing(false)
     setSaving(false)
@@ -442,7 +433,7 @@ export default function CustomerDetailPage() {
   }
 
   if (loading) {
-    return <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#94a3b8' }}>불러오는 중...</div>
+    return <LoadingScreen />
   }
 
   if (!customer) return null
@@ -459,7 +450,8 @@ export default function CustomerDetailPage() {
             <div>
               <div className="page-title">{customer.name}</div>
               <div className="flex items-center gap-8 mt-4">
-                <span className={`badge ${statusBadges[customer.status] || 'badge-gray'}`}>{statusLabels[customer.status] || customer.status}</span>
+                <StatusBadge status={customer.status} />
+                <KindBadge tags={customer.tags} />
                 {age && <span className="text-muted" style={{ fontSize: 12 }}>{age}세</span>}
                 <span className="text-muted" style={{ fontSize: 12 }}>{customer.phone}</span>
               </div>
@@ -490,7 +482,7 @@ export default function CustomerDetailPage() {
       </div>
 
       <div className="tab-bar">
-        {tabs.map((item) => (
+        {tabs.filter((item) => canPropose || item.id !== 'remodel').map((item) => (
           <button key={item.id} className={`tab-btn${tab === item.id ? ' active' : ''}`} onClick={() => setTab(item.id)}>
             {item.label}
           </button>
@@ -528,8 +520,8 @@ export default function CustomerDetailPage() {
                   <div style={{ fontSize: 13, lineHeight: 1.7 }}>{customer.insurance_reason}</div>
                 </div>
               )}
-              {customer.tags?.length > 0 && (
-                <div className="mt-12">{customer.tags.map((tag: string) => <span key={tag} className="tag tag-cyan">{tag}</span>)}</div>
+              {plainTags(customer.tags).length > 0 && (
+                <div className="mt-12">{plainTags(customer.tags).map((tag)  => <span key={tag} className="tag tag-cyan">{tag}</span>)}</div>
               )}
             </>
           )
@@ -779,7 +771,7 @@ ${companyCards.map(({ policy, coverageList }) => `
               {/* 헤더 */}
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
                 <div>
-                  <div className="card-title" style={{ marginBottom: 4 }}>🛡️ 보장현황 카드</div>
+                  <div className="card-title" style={{ marginBottom: 4 }}>보장현황 카드</div>
                   <div style={{ fontSize: 12, color: '#64748b' }}>병원·사고 시 어떤 보험사에 어떤 보장이 있는지 바로 확인</div>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -787,13 +779,13 @@ ${companyCards.map(({ policy, coverageList }) => `
                     onClick={() => router.push(`/coverage-pro?customerId=${id}`)}
                     style={{ background: '#f0f9ff', color: '#0369a1', border: '1px solid #bae6fd', borderRadius: 10, padding: '8px 14px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    ✏️ 보장분석 PRO에서 수정
+                    보장분석 PRO에서 수정
                   </button>
                   <button
                     onClick={handlePrintCard}
                     style={{ background: '#1a2744', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    🖨️ 카드 인쇄
+                    카드 인쇄
                   </button>
                 </div>
               </div>
@@ -838,7 +830,7 @@ ${companyCards.map(({ policy, coverageList }) => `
                     onClick={() => router.push(`/coverage-pro?customerId=${id}`)}
                     style={{ background: '#1a2744', color: '#fff', border: 'none', borderRadius: 10, padding: '10px 20px', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
                   >
-                    ✏️ 보장분석 PRO 열기
+                    보장분석 PRO 열기
                   </button>
                 </div>
               ) : (
@@ -944,7 +936,7 @@ ${companyCards.map(({ policy, coverageList }) => `
                     onClick={() => window.open(`/crm/customers/${id}/report`, '_blank')}
                     style={{ background: '#1a2744', color: '#fff', border: 'none', borderRadius: 10, padding: '8px 16px', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
                   >
-                    🖨️ PDF 고객 제안서
+                    PDF 보장 리포트
                   </button>
                 </div>
               </div>
@@ -1220,7 +1212,7 @@ ${companyCards.map(({ policy, coverageList }) => `
           </>
         )}
 
-        {tab === 'remodel' && (
+        {canPropose && tab === 'remodel' && (
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <div style={{ fontSize: 15, fontWeight: 800, color: '#10203a' }}>리모델링 제안 이력</div>
@@ -1231,7 +1223,7 @@ ${companyCards.map(({ policy, coverageList }) => `
               >보장분석 PRO 열기 →</button>
             </div>
             {remodelLoading ? (
-              <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>로딩 중...</div>
+              <LoadingScreen inline message="제안 자료를 불러오고 있습니다" />
             ) : remodelHistory.length === 0 ? (
               <div style={{ padding: 40, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>
                 아직 저장된 리모델링 이력이 없습니다.<br/>보장분석 PRO에서 리모델링을 완료하면 여기에 표시됩니다.
@@ -1907,6 +1899,7 @@ function EditBasicForm({ editForm, setEditForm }: { editForm: any; setEditForm: 
 
   return (
     <>
+      <div className="im form-group"><KindField tags={editForm.tags} onChange={(tags) => update('tags', tags)} /></div>
       <div className="grid-2">
         <Field label="이름"><input className="form-input" value={editForm.name || ''} onChange={(e) => update('name', e.target.value)} /></Field>
         <Field label="연락처"><input className="form-input" value={editForm.phone || ''} onChange={(e) => update('phone', e.target.value)} /></Field>
@@ -1916,12 +1909,12 @@ function EditBasicForm({ editForm, setEditForm }: { editForm: any; setEditForm: 
         <Field label="보험 건수"><input type="number" className="form-input" value={editForm.policy_count || ''} onChange={(e) => update('policy_count', e.target.value)} /></Field>
         <Field label="실손 세대"><input type="number" className="form-input" value={editForm.indemnity_generation || ''} onChange={(e) => update('indemnity_generation', e.target.value)} /></Field>
         <Field label="가족 인원"><input type="number" className="form-input" value={editForm.family_count || ''} onChange={(e) => update('family_count', e.target.value)} /></Field>
-        <Field label="🚗 자동차보험 갱신일"><input type="date" className="form-input" value={(editForm as any).car_insurance_renewal_date || ''} onChange={(e) => update('car_insurance_renewal_date', e.target.value)} /></Field>
-        <Field label="🔄 실손보험 갱신일"><input type="date" className="form-input" value={(editForm as any).indemnity_renewal_date || ''} onChange={(e) => update('indemnity_renewal_date', e.target.value)} /></Field>
+        <Field label="자동차보험 갱신일"><input type="date" className="form-input" value={(editForm as any).car_insurance_renewal_date || ''} onChange={(e) => update('car_insurance_renewal_date', e.target.value)} /></Field>
+        <Field label="실손보험 갱신일"><input type="date" className="form-input" value={(editForm as any).indemnity_renewal_date || ''} onChange={(e) => update('indemnity_renewal_date', e.target.value)} /></Field>
       </div>
       <Field label="상태">
         <select className="form-input" value={editForm.status || 'new'} onChange={(e) => update('status', e.target.value)}>
-          {Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          {STATUSES.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
         </select>
       </Field>
       <Field label="주소"><input className="form-input" value={editForm.address || ''} onChange={(e) => update('address', e.target.value)} /></Field>

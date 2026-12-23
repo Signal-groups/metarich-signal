@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../../lib/supabase'
 import { inferClientRowKey } from '../../../lib/coverageAnalysis/clientMapping'
+import { dbSource, isDbCustomer } from '../../../lib/customerKind'
 import type { ProContract, ProCustomer, ProCoverage } from '../../../lib/coverageAnalysis/types'
 
 type CustomerRow = {
@@ -11,6 +12,7 @@ type CustomerRow = {
   birth_date?: string
   gender?: string
   phone?: string
+  tags?: string[] | null
 }
 
 type PolicyRow = {
@@ -66,6 +68,7 @@ export default function CustomerSelector({
   const [customerId, setCustomerId] = useState(selectedCustomer?.id || requestedCustomerId || '')
   const [loading, setLoading] = useState(false)
   const [keyword, setKeyword] = useState('')
+  const [kind, setKind] = useState<'all' | 'normal' | 'db'>('all')
   const autoLoadedRef = useRef(false)
 
   useEffect(() => {
@@ -85,12 +88,13 @@ export default function CustomerSelector({
 
   const filtered = useMemo(() => {
     const q = keyword.trim().toLowerCase()
-    if (!q) return customers
-    return customers.filter((customer) =>
+    const inKind = customers.filter((customer) => kind === 'all' || isDbCustomer(customer.tags) === (kind === 'db'))
+    if (!q) return inKind
+    return inKind.filter((customer) =>
       String(customer.name || '').toLowerCase().includes(q)
       || String(customer.phone || '').toLowerCase().includes(q)
     )
-  }, [customers, keyword])
+  }, [customers, keyword, kind])
 
   const loadCustomer = useCallback(async (targetId = customerId) => {
     if (!targetId) return
@@ -135,6 +139,11 @@ export default function CustomerSelector({
   return (
     <div className="coverage-pro-card coverage-pro-card-pad">
       <div className="coverage-pro-section-title">CRM 고객 불러오기</div>
+      <div className="im-seg three" role="group" aria-label="고객 구분" style={{ marginBottom: 14 }}>
+        {([['all', '전체'], ['normal', '일반 고객'], ['db', 'DB 고객']] as const).map(([key, label]) => (
+          <button key={key} type="button" className={kind === key ? 'on' : ''} aria-pressed={kind === key} onClick={() => { setKind(key); setCustomerId('') }}>{label}</button>
+        ))}
+      </div>
       <div className="coverage-pro-grid-2">
         <div className="coverage-pro-field">
           <label>고객 검색</label>
@@ -151,13 +160,13 @@ export default function CustomerSelector({
             <option value="">고객을 선택하세요</option>
             {filtered.map((customer) => (
               <option key={customer.id} value={customer.id}>
-                {customer.name} {customer.phone ? `(${customer.phone})` : ''}
+                {customer.name} {customer.phone ? `(${customer.phone})` : ''}{isDbCustomer(customer.tags) ? ` [DB${dbSource(customer.tags) && ` · ${dbSource(customer.tags)}`}]` : ''}
               </option>
             ))}
           </select>
         </div>
       </div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginTop: 14 }}>
+      <div className="coverage-pro-row" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginTop: 14 }}>
         <div className="coverage-pro-muted">
           CRM의 고객, 보험계약, 담보 데이터를 읽어 분석 세션으로 복사합니다. 원본 CRM 데이터는 변경하지 않습니다.
         </div>

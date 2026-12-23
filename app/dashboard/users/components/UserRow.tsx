@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { hasProposalByRole } from "@/lib/roles"
 
 export type CompanyType = "metarich" | "external"
 export type AppRank = "guest" | "agent" | "manager" | "leader" | "headquarters" | "master"
@@ -29,6 +30,7 @@ export type StaffUser = {
   office_access?: boolean | string | number | null
   claim_access?: boolean | string | number | null
   branding_access?: boolean | string | number | null
+  proposal_access?: boolean | string | number | null
   service_level?: ServiceLevel | string | null
   premium_expires_at?: string | null
   pre_event_level?: string | null
@@ -44,6 +46,7 @@ type EditableStaffUser = StaffUser & {
   office_access: boolean
   claim_access: boolean
   branding_access: boolean
+  proposal_access: boolean
   service_level: ServiceLevel
   premium_expires_at: string | null
   pre_event_level: string | null
@@ -129,7 +132,7 @@ export function eventRevertPatch(preLevel: ServiceLevel): Partial<EditableStaffU
 
 export function servicePatch(level: ServiceLevel): Partial<EditableStaffUser> {
   if (level === "guest") {
-    return { service_level: "guest", premium_expires_at: null, is_approved: false, crm_access: false, office_access: false, claim_access: false, branding_access: false }
+    return { service_level: "guest", premium_expires_at: null, is_approved: false, crm_access: false, office_access: false, claim_access: false, branding_access: false, proposal_access: false }
   }
   if (level === "general") {
     return { service_level: "general", premium_expires_at: null, is_approved: true, crm_access: false, office_access: false, claim_access: false, branding_access: false }
@@ -204,6 +207,7 @@ export default function UserRow({ user, selected, onSelectChange, onDraftChange,
     office_access: enabled(user.office_access),
     claim_access: enabled(user.claim_access),
     branding_access: enabled(user.branding_access),
+    proposal_access: enabled(user.proposal_access),
     service_level: getServiceLevel(user),
     premium_expires_at: user.premium_expires_at || "",
     pre_event_level: user.pre_event_level ?? null,
@@ -221,6 +225,7 @@ export default function UserRow({ user, selected, onSelectChange, onDraftChange,
       office_access: enabled(user.office_access),
       claim_access: enabled(user.claim_access),
       branding_access: enabled(user.branding_access),
+    proposal_access: enabled(user.proposal_access),
       service_level: getServiceLevel(user),
       premium_expires_at: user.premium_expires_at || "",
       pre_event_level: user.pre_event_level ?? null,
@@ -237,14 +242,14 @@ export default function UserRow({ user, selected, onSelectChange, onDraftChange,
   }
 
   const patchDraft = (patch: Partial<EditableStaffUser>) => {
-    setDraft((prev) => {
-      const next = { ...prev, ...patch }
-      onDraftChange(next)
-      return next
-    })
+    const next = { ...draft, ...patch }
+    setDraft(next)
+    onDraftChange(next)
   }
 
   const currentService = getServiceLevel(draft)
+  const proposalByRole = hasProposalByRole({ email: draft.email, rank: draft.rank })
+  const proposalOn = draft.is_approved && (proposalByRole || draft.proposal_access)
   const isActiveEvent = currentService === "event" && isFutureDate(draft.premium_expires_at)
   const eventDaysLeft = isActiveEvent && draft.premium_expires_at
     ? Math.max(0, Math.ceil((new Date(draft.premium_expires_at).getTime() - Date.now()) / 86400000))
@@ -289,7 +294,7 @@ export default function UserRow({ user, selected, onSelectChange, onDraftChange,
 
   const permissionButtons = (
     <>
-    <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-5">
+    <div className="grid grid-cols-2 gap-1.5 xl:grid-cols-4">
       {serviceLevels.map((level) => {
         const active = currentService === level.id
         return (
@@ -309,11 +314,23 @@ export default function UserRow({ user, selected, onSelectChange, onDraftChange,
         )
       })}
       {isActiveEvent && (
-        <p className="col-span-2 text-[10px] font-black text-amber-700 xl:col-span-5">
+        <p className="col-span-2 text-[10px] font-black text-amber-700 xl:col-span-4">
           🎁 이벤트 {eventDaysLeft}일 남음 · 만료 {formatDate(draft.premium_expires_at)}
         </p>
       )}
     </div>
+    {/* 보장제안은 서비스 등급과 따로 개인별로 켠다. 마스터·본부장은 등급만으로 허용 */}
+    <label className={`mt-2 flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-black ${proposalOn ? "border-[#1a3a6e]/30 bg-[#eef3fb] text-[#1a3a6e]" : "border-slate-200 bg-white text-slate-500"} ${proposalByRole || !draft.is_approved ? "" : "cursor-pointer"}`}>
+      <input
+        type="checkbox"
+        checked={proposalOn}
+        disabled={proposalByRole || !draft.is_approved}
+        onChange={(event) => patchDraft({ proposal_access: event.target.checked })}
+        className="h-5 w-5 accent-[#1a3a6e]"
+      />
+      보장제안
+      <span className="ml-auto text-[11px] font-bold">{!draft.is_approved ? "승인 후 가능" : proposalByRole ? "등급 기본 허용" : proposalOn ? "허용" : "허용 안 함"}</span>
+    </label>
     {eventSection}
     </>
   )

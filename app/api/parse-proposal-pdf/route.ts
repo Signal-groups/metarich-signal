@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import Anthropic from "@anthropic-ai/sdk"
+import { createClient } from "@supabase/supabase-js"
+import { canAccessProposalGenerator } from "@/lib/roles"
 
 export const runtime = "nodejs"
 
@@ -71,7 +73,24 @@ const CATEGORY_METRICS: Record<string, { key: string; label: string; hint: strin
   ],
 }
 
+/** 보장제안 권한이 있는 로그인 회원인지 확인한다. 화면에서 숨겨도 주소를 직접 부르면 막히도록. */
+async function deniedStatus(request: NextRequest): Promise<401 | 403 | null> {
+  const token = (request.headers.get("authorization") || "").replace(/^Bearer /i, "").trim()
+  if (!token) return 401
+  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { autoRefreshToken: false, persistSession: false },
+  })
+  const { data: { user } } = await supabase.auth.getUser(token)
+  if (!user) return 401
+  const { data: profile } = await supabase.from("users").select("*").eq("id", user.id).maybeSingle()
+  return profile && canAccessProposalGenerator({ ...profile, email: user.email }) ? null : 403
+}
+
 export async function POST(request: NextRequest) {
+  const denied = await deniedStatus(request)
+  if (denied) return NextResponse.json({ error: "보장제안 권한이 필요합니다." }, { status: denied })
+
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     return NextResponse.json(

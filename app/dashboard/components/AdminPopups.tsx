@@ -251,6 +251,7 @@ export default function AdminPopups({
       updatePayload.office_access = enabled(user.office_access)
       updatePayload.claim_access = enabled(user.claim_access)
       updatePayload.branding_access = enabled(user.branding_access)
+      updatePayload.proposal_access = enabled(user.proposal_access)
     }
 
     const { error } = await supabase.from("users").update(updatePayload).eq("id", user.id)
@@ -481,6 +482,7 @@ export default function AdminPopups({
                                 ["office_access", "사무실"],
                                 ["claim_access", "청구AI"],
                                 ["branding_access", "브랜딩AI"],
+                                ["proposal_access", "보장제안"],
                               ] as const).map(([field, label]) => {
                                 const checked = user[field] === true || user[field] === "true"
                                 return (

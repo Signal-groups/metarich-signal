@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { supabase } from '../../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 export default function DmMessagePage() {
   const pathname = usePathname()
@@ -92,7 +93,7 @@ export default function DmMessagePage() {
       </div>
 
       {loading ? (
-        <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#94a3b8' }}>불러오는 중...</div>
+        <LoadingScreen inline message="목록을 불러오고 있습니다" />
       ) : (
         <div className="grid-3">
           {/* 템플릿 */}

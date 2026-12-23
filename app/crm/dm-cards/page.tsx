@@ -14,6 +14,7 @@ import {
   zodiacFortunes,
   type DmContentType,
 } from '../../../lib/dmCardContent'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 type TabKey = 'fortune' | 'anniversary' | 'quote' | 'health'
 
@@ -456,7 +457,7 @@ export default function DmCardsPage() {
   }
 
   if (checking) {
-    return <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#64748b' }}>불러오는 중입니다.</div>
+    return <LoadingScreen />
   }
 
   return (

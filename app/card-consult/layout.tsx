@@ -94,7 +94,7 @@ export default function CardConsultLayout({ children }: { children: React.ReactN
       >
         창닫기
       </button>
-      <main className={user ? 'lg:ml-[300px] pb-24 lg:pb-0' : ''}>
+      <main className={user ? 'lg:ml-[260px] pb-24 lg:pb-0' : ''}>
         {children}
       </main>
     </div>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { jsPDF } from 'jspdf'
 import { supabase } from '../../../lib/supabase'
 import { blobToDataUrl, getLocalFile } from '../../../lib/crmLocalFiles'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 const UPLOAD_STORAGE_KEY = 'signal-crm-upload-files'
 
@@ -181,7 +182,7 @@ export default function ReportsPage() {
       </div>
 
       {loading ? (
-        <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#94a3b8' }}>불러오는 중...</div>
+        <LoadingScreen inline message="보고서를 불러오고 있습니다" />
       ) : (
         <div className="grid-3">
           <div className="card card-p">

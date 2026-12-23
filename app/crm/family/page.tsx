@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 const relationLabel: Record<string, string> = {
   spouse: '배우자',
@@ -80,7 +81,7 @@ export default function FamilyPage() {
       </div>
 
       {loading ? (
-        <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#94a3b8' }}>불러오는 중...</div>
+        <LoadingScreen inline message="가족 정보를 불러오고 있습니다" />
       ) : filtered.length === 0 ? (
         <div className="card card-p" style={{ padding: 70, textAlign: 'center', color: '#94a3b8' }}>
           {families.length === 0 ? '등록된 고객이 없습니다.' : '조건에 맞는 결과가 없습니다.'}

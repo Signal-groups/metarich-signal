@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import type { StaffUser } from "./UserRow"
 import { supabase } from "@/lib/supabase"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 type PeriodKey = "7d" | "30d" | "90d"
 
@@ -209,9 +210,7 @@ export default function UsageAnalytics({ users = [] }: { users?: StaffUser[] }) 
           {errorMessage}
         </div>
       ) : loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#1a3a6e]/20 border-t-[#1a3a6e]" />
-        </div>
+        <LoadingScreen inline message="이용 기록을 불러오고 있습니다" />
       ) : (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
 

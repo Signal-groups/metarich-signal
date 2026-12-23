@@ -896,7 +896,7 @@ export const SURGERY_DB: SurgeryItem[] = [
     type: 1,
     category: 'eye',
     is_cancer: false,
-    kcd_codes: ['H02.0'],
+    kcd_codes: ['H02.4'],
     synonyms: ['안검하수', '눈꺼풀처짐', '눈꺼풀', '안검', '눈'],
     no_pay: ['외모개선 목적 쌍꺼풀수술', '안검내반증'],
     is_disputed: true,

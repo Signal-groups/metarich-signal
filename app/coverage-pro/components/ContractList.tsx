@@ -208,7 +208,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
                       <div style={{ width: 10, height: 10, borderRadius: 3, background: color }} />
                       <div>
                         <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.7)', fontWeight: 700 }}>{company}</div>
-                        <div style={{ fontSize: 11, fontWeight: 900, color }}>{formatWon(premium)}</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#fff' }}>{formatWon(premium)}</div>
                       </div>
                     </div>
                   )
@@ -233,7 +233,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
           </div>
         ) : (
           <div>
-            <div style={{
+            <div className="cp-contract-head" style={{
               display: 'grid',
               gridTemplateColumns: '28px 1fr 1fr 100px 130px 110px 60px 60px',
               gap: 8, padding: '8px 18px',
@@ -261,7 +261,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
                         </span>
                         <span style={{ fontSize: 11, color: '#64748b' }}>계약 정보 수정</span>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 10 }}>
+                      <div className="cp-two" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 10 }}>
                         <div>
                           <label style={{ fontSize: 10, color: '#64748b', fontWeight: 700, display: 'block', marginBottom: 3 }}>보험사</label>
                           <input value={editBuf.company} onChange={(e) => setEditBuf({ ...editBuf, company: e.target.value })} style={inputStyle} placeholder="보험사명" />
@@ -299,7 +299,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
                         </span>
                         <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 600 }}>금액은 만원 단위</span>
                       </div>
-                      <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden', background: '#fff' }}>
+                      <div className="cp-cov-edit" style={{ border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden', background: '#fff' }}>
                         {editBuf.coverages.length > 0 && (
                           <>
                             <div style={{
@@ -409,7 +409,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
                           background: '#f5f3ff',
                         }}>
                           <div style={{ fontSize: 11, fontWeight: 900, color: '#6d28d9', marginBottom: 8 }}>{'+ 담보 추가'}</div>
-                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 100px 60px', gap: 6, alignItems: 'end' }}>
+                          <div className="cp-two" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 100px 60px', gap: 6, alignItems: 'end' }}>
                             <div>
                               <label style={{ fontSize: 10, color: '#7c3aed', fontWeight: 700, display: 'block', marginBottom: 2 }}>담보 종류</label>
                               <select
@@ -473,7 +473,7 @@ export default function ContractList({ contracts, onUpdate }: Props) {
               const hasCi = contractHasCi(contract)
 
               return (
-                <div key={contract.id} style={{
+                <div key={contract.id} className="cp-contract-row" style={{
                   display: 'grid',
                   gridTemplateColumns: '28px 1fr 1fr 100px 130px 110px 60px 60px',
                   gap: 8, padding: '12px 18px',

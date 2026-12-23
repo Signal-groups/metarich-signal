@@ -1,6 +1,7 @@
 'use client'
 
 import type { StepNumber, StepStatus } from '../../../lib/coverageAnalysis/types'
+import { useCanPropose } from '../ProAccess'
 
 export const PRO_STEPS: Array<{ id: StepNumber; title: string }> = [
   { id: 1, title: '고객 선택' },
@@ -25,6 +26,7 @@ export default function ProSidebar({
   onSettingsClick?: () => void
   onReset?: () => void
 }) {
+  const canPropose = useCanPropose()
   return (
     <aside className="coverage-pro-sidebar">
       <div className="coverage-pro-brand">
@@ -32,7 +34,7 @@ export default function ProSidebar({
         <span>CRM 데이터 기반 상담 리포트 제작</span>
       </div>
       <div className="coverage-pro-step-list">
-        {PRO_STEPS.map((step) => {
+        {PRO_STEPS.filter((step) => canPropose || step.id !== 7).map((step) => {
           const status = stepStatus[step.id] || 'pending'
           return (
             <button
@@ -55,7 +57,7 @@ export default function ProSidebar({
       </div>
 
       {/* ─ 하단 버튼 그룹 ─────────────────────────────── */}
-      <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="coverage-pro-side-actions" style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
         {/* 새 분석 시작 */}
         {onReset && (
           <button

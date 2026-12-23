@@ -40,7 +40,7 @@ const PAGE_LABELS: Record<string, string> = {
   "/financial-portfolio":          "재무설계 포트폴리오",
   "/first-coverage-check":         "첫 상담 보장체크",
   "/insurance-tools/proposal":     "제안서 생성",
-  "/underwriting":                 "인수 기준 확인",
+  "/insurance-tools/underwriting": "인수 기준 확인",
   "/gongsi":                       "보험상품 공시",
   "/card-consult":                 "카드상담",
   "/dm":                           "DM(공통)",

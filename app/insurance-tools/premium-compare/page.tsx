@@ -1,6 +1,7 @@
 "use client"
 import { useMemo, useState } from "react"
-import { Zap, ChevronDown, ChevronUp } from "lucide-react"
+import { ChevronDown } from "lucide-react"
+import Modal from "../../components/Modal"
 import PremiumTierCard from "./PremiumTierCard"
 
 // ══════════════════════════════════════════════════════════
@@ -14,7 +15,6 @@ type PlanLevel = "min" | "standard" | "full"
 type Disclosure = "standard" | "325" | "335" | "355" | "3105"
 type AgeBandKey = "20s"|"30s"|"40s"|"50s"|"60s"|"70s"|"80s"
 type JobGrade = "1"|"2"|"3"
-type DrivingStatus = "운전자"|"비운전자"
 type PayPeriod = 10|20|30
 type ScopeType = "wide"|"narrow"|""
 
@@ -23,7 +23,7 @@ type ScopeType = "wide"|"narrow"|""
 // ══════════════════════════════════════════════════════════
 const AGE_MAP: Record<AgeBandKey,number> = { "20s":25,"30s":35,"40s":45,"50s":55,"60s":65,"70s":75,"80s":80 }
 const AGE_LABEL: Record<AgeBandKey,string> = { "20s":"20대","30s":"30대","40s":"40대","50s":"50대","60s":"60대","70s":"70대","80s":"80대" }
-const PLAN_LABEL: Record<PlanLevel,string> = { min:"⚡ 최소", standard:"✅ 표준", full:"🌟 여유" }
+const PLAN_LABEL: Record<PlanLevel,string> = { min:"최소", standard:"표준", full:"여유" }
 const PLAN_DESC: Record<PlanLevel,string> = { min:"핵심 진단비만 (암·뇌·심장)", standard:"진단비 전체 + 수술비", full:"진단비+수술비+간병·입원 풀커버" }
 const DISC_LABEL: Record<Disclosure,string> = { standard:"표준체(일반고지)","325":"간편 3·2·5","335":"간편 3·3·5","355":"간편 3·5·5","3105":"간편 3·10·5" }
 const PAY_FACTOR: Record<number,number> = { 10:1.28, 20:1.00, 30:0.82 }
@@ -234,28 +234,25 @@ export default function PremiumComparePage() {
   const [viewTab, setViewTab]     = useState<ViewTab>("company")
   const [ageBand, setAgeBand]     = useState<AgeBandKey>("40s")
   const [gender,  setGender]      = useState("남성")
-  const [driving, setDriving]     = useState<DrivingStatus>("운전자")
   const [jobGrade,setJobGrade]    = useState<JobGrade>("1")
   const [disc,    setDisc]        = useState<Disclosure>("standard")
   const [planLv,  setPlanLv]      = useState<PlanLevel>("standard")
   const [coFilter,setCoFilter]    = useState<CompanyFilter>("전체")
   const [payPeriod,setPayPeriod]  = useState<PayPeriod>(20)
-  const [maturity,setMaturity]    = useState(90)
   const [monthlySav,setMonthlySav]= useState(300000)
   const [overrides,setOverrides]  = useState<Record<string,number>>({})
-  const [amtOpen, setAmtOpen]     = useState(false)
+  const [condOpen, setCondOpen]   = useState(false)
   const [showDiscPopup, setShowDiscPopup] = useState(false)
 
   const coverages = mainTab==="death" ? DEATH_COV : HEALTH_COV
   const visibleCos = useMemo(()=>COMPANIES.filter(c=>coFilter==="전체"||c.type===coFilter),[coFilter])
-  const amt = (cov:Coverage)=>overrides[cov.id]??cov.amount[planLv]
 
   const handlePlan = (lv:PlanLevel)=>{ setPlanLv(lv); setOverrides({}) }
 
   // 담보 행 계산
   const rows = useMemo(()=>coverages.map(cov=>{
     const active = cov.active[planLv]
-    const a = amt(cov)
+    const a = overrides[cov.id]??cov.amount[planLv]
     const prems = visibleCos.map(co=>({ co, prem: active&&a>0 ? calcPrem(co,cov,ageBand,gender,disc,jobGrade,payPeriod,a) : 0 }))
     const valid = prems.filter(p=>p.prem>0).sort((a,b)=>a.prem-b.prem)
     return { cov, active, amount:a, prems, best:valid[0], worst:valid[valid.length-1], sorted:valid }
@@ -272,37 +269,26 @@ export default function PremiumComparePage() {
 
   // 경우의 수
   const cases = useMemo(()=>{
-    const arr:{ label:string; sublabel:string; total:number; color:string }[]=[]
+    const arr:{ label:string; sublabel:string; total:number }[]=[]
     // 단독
-    coTotals.forEach((ct,i)=>{
-      if(ct.total>0) arr.push({ label:`${ct.co.name} 단독`, sublabel:ct.co.type, total:ct.total,
-        color:["#1d4ed8","#15803d","#c2410c","#6d28d9","#0e7490","#92400e","#1f2937"][i]||"#374151" })
+    coTotals.forEach(ct=>{
+      if(ct.total>0) arr.push({ label:`${ct.co.name} 단독`, sublabel:ct.co.type, total:ct.total })
     })
     // 2사 교차
     for(let i=0;i<Math.min(visibleCos.length,3);i++){
       for(let j=i+1;j<Math.min(visibleCos.length,3);j++){
         const t = crossTotal2(visibleCos[i],visibleCos[j],coverages,planLv,overrides,ageBand,gender,disc,jobGrade,payPeriod)
-        if(t>0) arr.push({ label:`${visibleCos[i].name} + ${visibleCos[j].name}`, sublabel:"2사 교차", total:t, color:"#7c3aed" })
+        if(t>0) arr.push({ label:`${visibleCos[i].name} + ${visibleCos[j].name}`, sublabel:"2사 교차", total:t })
       }
     }
     // 전사 교차
-    if(crossBest>0) arr.push({ label:"전사 최적 교차설계", sublabel:`${visibleCos.length}개사 담보별 최저 조합`, total:crossBest, color:"#047857" })
+    if(crossBest>0) arr.push({ label:"전사 최적 교차설계", sublabel:`${visibleCos.length}개사 담보별 최저 조합`, total:crossBest })
     return arr.sort((a,b)=>a.total-b.total)
   },[coTotals,visibleCos,coverages,planLv,overrides,ageBand,gender,disc,jobGrade,payPeriod,crossBest])
 
-  const maxCase = cases.length ? Math.max(...cases.map(c=>c.total)) : 1
   const saving = bestSingle ? Math.max(bestSingle.total-crossBest,0) : 0
   const worstSingle = coTotals.length > 1 ? coTotals[coTotals.length-1] : undefined
   const companySpread = worstSingle && bestSingle ? worstSingle.total - bestSingle.total : 0
-
-  // 납입기간 비교
-  const payRows = useMemo(()=>([10,20,30] as PayPeriod[]).map(pp=>({
-    period:pp,
-    total:visibleCos.reduce((mn,co)=>{
-      const t=coTotal(co,coverages,planLv,overrides,ageBand,gender,disc,jobGrade,pp)
-      return t>0?Math.min(mn,t):mn
-    },Infinity)
-  })).filter(r=>r.total!==Infinity),[visibleCos,coverages,planLv,overrides,ageBand,gender,disc,jobGrade])
 
   // 저축
   const savResults = useMemo(()=>COMPANIES.filter(c=>c.type==="생명").map(co=>{
@@ -311,314 +297,140 @@ export default function PremiumComparePage() {
     return {co, fv, pension:fv/240}
   }).sort((a,b)=>b.fv-a.fv),[monthlySav,payPeriod])
 
+  const empty = !coTotals.some(t=>t.total>0)
+
   return (
-    <div className="premium-compare-page min-h-screen bg-[#eef3fb]">
-      {/* ── 상단 sticky 헤더 ── */}
-      <div className="sticky top-0 z-50 bg-[#0d1f3c] shadow-lg">
-        <div className="mx-auto flex max-w-[1600px] flex-col items-start gap-2 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between md:px-5">
-          <div>
-            <p className="text-[14px] font-black text-white">🛡 보험료 비교</p>
-            <p className="text-[10px] text-blue-300">교차설계 시스템 · {AGE_LABEL[ageBand]} {gender} · {DISC_LABEL[disc]}</p>
-          </div>
-          <button onClick={()=>{ if(window.opener){ window.opener.focus(); window.close(); } else { window.location.href = window.location.origin + "/dashboard"; } }} className="rounded-lg bg-white/10 px-3 py-1.5 text-[11px] font-black text-white hover:bg-white/20">대시보드</button>
+    <div className="im im-page">
+      <header className="im-page-head">
+        <div>
+          <h1>보험료 비교</h1>
+          <p>회사별, 담보별 예상 보험료를 비교하고 가장 낮은 조합을 찾습니다.</p>
         </div>
-      </div>
+        <button type="button" className="im-btn" onClick={()=>{ if(window.opener){ window.opener.focus(); window.close(); } else { window.location.href = window.location.origin + "/dashboard"; } }}>대시보드</button>
+      </header>
 
-      <div className="mx-auto flex max-w-[1600px] flex-col items-stretch gap-4 px-3 py-3 md:px-6 lg:flex-row lg:items-start">
+      <nav className="im-tabs four" aria-label="보험 유형">
+        {([["health","건강보험"],["death","종신·사망"],["saving","단기납·저축"],["dollar","달러보험"]] as [MainTab,string][]).map(([id,l])=>(
+          <button key={id} type="button" className={mainTab===id?"on":""} aria-pressed={mainTab===id} onClick={()=>setMainTab(id)}>{l}</button>
+        ))}
+      </nav>
 
-        {/* ── 왼쪽 사이드바 ── */}
-        <aside className="w-full shrink-0 lg:sticky lg:top-[52px] lg:w-52">
-          {/* 보험 유형 */}
-          <div className="mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="bg-[#1f5597] px-4 py-2.5">
-              <p className="text-[11px] font-black text-white">보험 유형</p>
-            </div>
-            <div className="flex flex-col gap-1 p-2">
-              {([{id:"health",l:"🏥 건강보험"},{id:"death",l:"🛡 종신·사망"},{id:"saving",l:"💰 단기납·저축"},{id:"dollar",l:"💵 달러종신·연금"}] as {id:MainTab;l:string}[]).map(t=>(
-                <button key={t.id} onClick={()=>setMainTab(t.id)}
-                  className={`w-full rounded-xl px-3 py-2.5 text-left text-[12px] font-black transition-all ${mainTab===t.id?"bg-[#1f5597] text-white":"text-slate-600 hover:bg-slate-50"}`}>
-                  {t.l}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* 보장 수준 (건강·사망 탭에서만) */}
-          {(mainTab==="health"||mainTab==="death") && (
-            <div className="mb-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="bg-[#1f5597] px-4 py-2.5">
-                <p className="text-[11px] font-black text-white">보장 수준</p>
-              </div>
-              <div className="flex flex-col gap-1 p-2">
-                {(["min","standard","full"] as PlanLevel[]).map(lv=>(
-                  <button key={lv} onClick={()=>handlePlan(lv)}
-                    className={`w-full rounded-xl px-3 py-2.5 text-left transition-all ${planLv===lv?"border-l-4 border-amber-400 bg-[#0d1f3c] pl-2.5 text-white":"text-slate-600 hover:bg-slate-50"}`}>
-                    <p className="text-[12px] font-black">{PLAN_LABEL[lv]}</p>
-                    <p className="mt-0.5 text-[9px] leading-tight opacity-70">{PLAN_DESC[lv]}</p>
-                  </button>
-                ))}
-                <button onClick={()=>handlePlan("standard")}
-                  className="mt-1 w-full rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left hover:bg-slate-50">
-                  <p className="text-[12px] font-black text-slate-500">✏️ 수동 조정</p>
-                  <p className="mt-0.5 text-[9px] text-slate-400">직접 금액 입력</p>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* 상품별 보험료 차이 버튼 */}
-          <button onClick={()=>setShowDiscPopup(true)}
-            className="w-full rounded-2xl bg-gradient-to-br from-[#C9A96E] to-[#b8892e] p-3.5 text-left text-white shadow-sm transition-opacity hover:opacity-90">
-            <p className="text-[13px] font-black">📊 상품별 보험료 차이</p>
-            <p className="mt-0.5 text-[10px] opacity-85">건강고지형 → 초간편 비교</p>
+      <div className="im-split">
+        {/* ── 고객 조건 ── */}
+        <section className={`im-card im-fold${condOpen?" open":""}`}>
+          <button type="button" className="im-fold-head" aria-expanded={condOpen} onClick={()=>setCondOpen(o=>!o)}>
+            <span><b>고객 조건</b><small>{AGE_LABEL[ageBand]} {gender} · {payPeriod}년납 · {DISC_LABEL[disc]} · {jobGrade}급</small></span>
+            <ChevronDown size={20} className="chev" />
           </button>
-        </aside>
-
-        {/* ── 메인 컨텐츠 ── */}
-        <div className="min-w-0 flex-1">
-
-        {/* ── 보험료 비교 기준 카드 ── */}
-        <PremiumTierCard />
-
-        {/* ── 고객 조건 입력 ── */}
-        <section className="mb-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="mb-3 text-[10px] font-black tracking-wider text-slate-400">고객 조건</p>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {/* 나이대 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">나이대</p>
-              <select value={ageBand} onChange={e=>setAgeBand(e.target.value as AgeBandKey)}
-                className="h-9 w-full rounded-xl border border-slate-200 px-2 text-[12px] font-bold outline-none focus:border-blue-500">
-                {(Object.keys(AGE_LABEL) as AgeBandKey[]).map(k=>(
-                  <option key={k} value={k}>{AGE_LABEL[k]}({AGE_MAP[k]}세)</option>
-                ))}
-              </select>
-            </div>
-            {/* 성별 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">성별</p>
-              <div className="flex h-9 gap-1">
-                {["남성","여성"].map(g=>(
-                  <button key={g} onClick={()=>setGender(g)}
-                    className={`flex-1 rounded-xl border-2 text-[12px] font-black transition-all ${gender===g?"border-blue-600 bg-blue-600 text-white":"border-slate-200 text-slate-600"}`}>{g}</button>
-                ))}
-              </div>
-            </div>
-            {/* 운전여부 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">운전여부</p>
-              <div className="flex h-9 gap-1">
-                {(["운전자","비운전자"] as DrivingStatus[]).map(d=>(
-                  <button key={d} onClick={()=>setDriving(d)}
-                    className={`flex-1 rounded-xl border-2 text-[11px] font-black transition-all ${driving===d?"border-slate-700 bg-slate-700 text-white":"border-slate-200 text-slate-600"}`}>{d}</button>
-                ))}
-              </div>
-            </div>
-            {/* 직업급수 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">직업급수</p>
-              <div className="flex h-9 gap-1">
-                {(["1","2","3"] as JobGrade[]).map(g=>(
-                  <button key={g} onClick={()=>setJobGrade(g)}
-                    className={`flex-1 rounded-xl border-2 text-[12px] font-black transition-all ${jobGrade===g?"border-indigo-600 bg-indigo-600 text-white":"border-slate-200 text-slate-600"}`}>{g}급</button>
-                ))}
-              </div>
-            </div>
-            {/* 고지유형 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">고지유형</p>
-              <select value={disc} onChange={e=>setDisc(e.target.value as Disclosure)}
-                className="h-9 w-full rounded-xl border border-slate-200 px-2 text-[11px] font-bold outline-none focus:border-blue-500">
-                {(Object.keys(DISC_LABEL) as Disclosure[]).map(d=>(
-                  <option key={d} value={d}>{DISC_LABEL[d]}</option>
-                ))}
-              </select>
-            </div>
-            {/* 보험사 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">보험사 기준</p>
-              <div className="flex h-9 gap-1">
-                {(["전체","손해","생명"] as CompanyFilter[]).map(f=>(
-                  <button key={f} onClick={()=>setCoFilter(f)}
-                    className={`flex-1 rounded-xl border-2 text-[11px] font-black transition-all ${coFilter===f?"border-orange-600 bg-orange-600 text-white":"border-slate-200 text-slate-600"}`}>{f}</button>
-                ))}
-              </div>
-            </div>
-            {/* 납입기간 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">납입기간</p>
-              <div className="flex h-9 gap-1">
-                {([10,20,30] as PayPeriod[]).map(p=>(
-                  <button key={p} onClick={()=>setPayPeriod(p)}
-                    className={`flex-1 rounded-xl border-2 text-[11px] font-black transition-all ${payPeriod===p?"border-purple-600 bg-purple-600 text-white":"border-slate-200 text-slate-600"}`}>{p}년</button>
-                ))}
-              </div>
-            </div>
-            {/* 만기나이 */}
-            <div>
-              <p className="mb-1 text-[10px] font-black text-slate-500">만기나이</p>
-              <select value={maturity} onChange={e=>setMaturity(Number(e.target.value))}
-                className="h-9 w-full rounded-xl border border-slate-200 px-2 text-[12px] font-bold outline-none focus:border-blue-500">
-                {[80,90,100,110].map(a=><option key={a} value={a}>{a}세</option>)}
-              </select>
-            </div>
+          <div className="im-fold-body">
+            <label className="im-label" htmlFor="pc-age">나이대</label>
+            <select id="pc-age" className="im-input" value={ageBand} onChange={e=>setAgeBand(e.target.value as AgeBandKey)}>
+              {(Object.keys(AGE_LABEL) as AgeBandKey[]).map(k=><option key={k} value={k}>{AGE_LABEL[k]} ({AGE_MAP[k]}세)</option>)}
+            </select>
+            <Pick label="성별" value={gender} options={[["남성","남성"],["여성","여성"]]} onChange={setGender}/>
+            <Pick label="납입기간" value={payPeriod} options={[[10,"10년"],[20,"20년"],[30,"30년"]]} onChange={v=>setPayPeriod(v as PayPeriod)}/>
+            <label className="im-label" htmlFor="pc-disc">고지유형</label>
+            <select id="pc-disc" className="im-input" value={disc} onChange={e=>setDisc(e.target.value as Disclosure)}>
+              {(Object.keys(DISC_LABEL) as Disclosure[]).map(d=><option key={d} value={d}>{DISC_LABEL[d]}</option>)}
+            </select>
+            <Pick label="직업급수" value={jobGrade} options={[["1","1급"],["2","2급"],["3","3급"]]} onChange={v=>setJobGrade(v as JobGrade)}/>
+            <Pick label="보험사" value={coFilter} options={[["전체","전체"],["손해","손해"],["생명","생명"]]} onChange={v=>setCoFilter(v as CompanyFilter)}/>
           </div>
         </section>
 
-        {/* ── 건강/사망 탭 ── */}
-        {(mainTab==="health"||mainTab==="death") && (<>
-
-          {/* 담보금액 조정 */}
-          <section className="mb-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <button onClick={()=>setAmtOpen(!amtOpen)}
-              className="flex w-full items-center justify-between px-5 py-3 text-[12px] font-black text-slate-700">
-              <span>💊 담보금액 개별 조정 <span className="text-[10px] font-bold text-slate-400">({PLAN_LABEL[planLv]} 기준 자동적용)</span></span>
-              {amtOpen ? <ChevronUp size={15}/> : <ChevronDown size={15}/>}
-            </button>
-            {amtOpen && (
-              <div className="border-t px-5 pb-4">
-                <div className="flex justify-end py-2">
-                  <button onClick={()=>setOverrides({})} className="rounded-lg border px-3 py-1 text-[11px] font-black text-slate-600 hover:bg-slate-50">기본값 초기화</button>
-                </div>
-                <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-4">
-                  {coverages.filter(c=>c.active[planLv]).map(cov=>{
-                    const cur=overrides[cov.id]??cov.amount[planLv]
-                    const changed=cur!==cov.amount[planLv]
-                    return (
-                      <label key={cov.id} className={`rounded-xl border p-3 ${changed?"border-blue-300 bg-blue-50/50":"border-slate-100 bg-slate-50"}`}>
-                        <p className="mb-1.5 text-[12px] font-black">{cov.title}</p>
-                        <div className="flex overflow-hidden rounded-lg border border-slate-200 bg-white">
-                          <input type="number" min={0} step={100} value={cur}
-                            onChange={e=>{const v=Number(e.target.value)||0; setOverrides(p=>{const next={...p}; if(v===cov.amount[planLv]) delete next[cov.id]; else next[cov.id]=v; return next})}}
-                            className="min-w-0 flex-1 px-2 py-2 text-[13px] font-black outline-none"/>
-                          <span className="border-l px-2 py-2 text-[10px] font-black text-slate-500">{cov.unit}</span>
-                        </div>
+        <div className="im-stack">
+          {(mainTab==="health"||mainTab==="death") && (<>
+            <section className="im-card">
+              <Pick label="보장 수준" value={planLv} options={(["min","standard","full"] as PlanLevel[]).map(lv=>[lv,PLAN_LABEL[lv]])} onChange={v=>handlePlan(v as PlanLevel)}/>
+              <p className="im-hint">{PLAN_DESC[planLv]}</p>
+              {!empty && (
+                <details className="im-more">
+                  <summary>담보금액 직접 조정{Object.keys(overrides).length>0 && ` (${Object.keys(overrides).length}개 변경)`}</summary>
+                  <div className="im-amounts wide">
+                    {coverages.filter(c=>c.active[planLv]).map(cov=>(
+                      <label key={cov.id} className="im-amount">
+                        <span title={cov.title}>{cov.title}</span>
+                        <input className="im-input" type="number" inputMode="numeric" min={0} step={100} value={overrides[cov.id]??cov.amount[planLv]}
+                          onChange={e=>{const v=Math.max(0,Number(e.target.value)||0); setOverrides(p=>{const next={...p}; if(v===cov.amount[planLv]) delete next[cov.id]; else next[cov.id]=v; return next})}}/>
+                        <i>{cov.unit}</i>
                       </label>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* 교차설계 절감 요약 (compact) */}
-          {bestSingle && saving>0 && (
-            <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl bg-[#1a2f5c] px-4 py-2.5 text-white">
-              <div className="flex items-center gap-1.5">
-                <Zap size={12} className="shrink-0 text-yellow-300"/>
-                <span className="text-[10px] font-black text-blue-200">{AGE_LABEL[ageBand]} · {gender} · {payPeriod}년납</span>
-              </div>
-              <span className="text-[11px] text-slate-300">
-                최저 단독 <span className="font-black text-white">{bestSingle.co.name} {f(bestSingle.total)}/월</span>
-              </span>
-              {worstSingle && companySpread>0 && (
-                <span className="text-[11px] font-black text-yellow-300">
-                  회사 간 최대 차이 {f(companySpread)}/월
-                </span>
+                    ))}
+                  </div>
+                  <button type="button" className="im-link" onClick={()=>setOverrides({})}>기본값으로 되돌리기</button>
+                </details>
               )}
-              <span className="text-[11px] font-black text-emerald-300">
-                교차 최적 {f(crossBest)}/월 · 절감 {f(saving)}
-              </span>
-            </div>
-          )}
+            </section>
 
-          {/* 보기 전환 탭 */}
-          <div className="mb-4 grid grid-cols-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
-            {([["company","📊 회사별 비교"],["coverage","📋 담보별 범위"],["cross","🔀 경우의 수"]] as [ViewTab,string][]).map(([v,l])=>(
-              <button key={v} onClick={()=>setViewTab(v)}
-                className={`rounded-xl py-2.5 text-[13px] font-black transition-all ${viewTab===v?"bg-[#1f5597] text-white":"text-slate-500 hover:bg-slate-50"}`}>
-                {l}
-              </button>
-            ))}
-          </div>
-
-          {viewTab==="company" && <CompanyView totals={coTotals} rows={rows} months={payPeriod*12} crossBest={crossBest}/>}
-          {viewTab==="coverage" && <CoverageView rows={rows}/>}
-          {viewTab==="cross" && <CasesView cases={cases} maxVal={maxCase} crossBest={crossBest} bestSingle={bestSingle?.total??0} rows={rows} payPeriod={payPeriod}/>}
-        </>)}
-
-        {/* ── 저축 탭 ── */}
-        {mainTab==="saving" && <SavingView results={savResults} monthly={monthlySav} payYrs={payPeriod}/>}
-
-        {/* ── 달러 탭 ── */}
-        {mainTab==="dollar" && <DollarView ageBand={ageBand} gender={gender} payPeriod={payPeriod}/>}
-
-          <p className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-bold text-amber-900">
-            ※ 위 보험료 비교는 나이·성별·인수기준 기반의 <strong>방향성 예시</strong>입니다. 개인의 직업·성별·병력에 따라 실제 설계 결과와 다를 수 있습니다.
-            실제 보험료는 산출일·심사결과·약관개정에 따라 달라지며, 이 도구는 담보별 최적 회사 조합을 시각화하는 <strong>상담 보조 도구</strong>입니다.
-          </p>
-        </div>{/* end 메인 컨텐츠 */}
-      </div>{/* end 사이드바+컨텐츠 flex */}
-
-      {/* ── 상품별 보험료 차이 팝업 ── */}
-      {showDiscPopup && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-             onClick={()=>setShowDiscPopup(false)}>
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white shadow-2xl"
-               onClick={e=>e.stopPropagation()}>
-            <div className="flex items-center justify-between bg-[#0d1f3c] px-6 py-4">
-              <div>
-                <h2 className="text-[16px] font-black text-white">상품별 보험료 차이</h2>
-                <p className="text-[11px] text-blue-300">건강 고지 유형별 보험료 비교</p>
+            {empty ? (
+              <div className="im-card im-empty">
+                <b>비교할 담보가 없습니다</b>
+                <p>{mainTab==="death" ? "종신·사망 담보는 보장 수준 설정에 아직 연결되지 않아 계산되지 않습니다." : "담보금액이나 보장 수준을 다시 골라 주세요."}</p>
               </div>
-              <button onClick={()=>setShowDiscPopup(false)} className="rounded-full bg-white/10 p-2 text-[14px] text-white hover:bg-white/20">✕</button>
-            </div>
-            <div className="p-5">
-              <p className="mb-4 text-[12px] font-bold text-slate-600">
-                가입자의 건강 상태에 따라 고지 방식이 달라지며, 기준이 느슨할수록 보험료가 올라갑니다.
-              </p>
-              {[
-                { step:1, label:"건강고지형", sublabel:"표준체 일반고지",
-                  badge:"기준(100%)", barW:"42%",
-                  color:"bg-emerald-500", tc:"text-emerald-700", bc:"bg-emerald-50 border-emerald-200",
-                  desc:"건강에 이상이 없는 표준 가입자 — 모든 담보 정상 가입 가능",
-                  qualify:"건강 이력 없는 일반인" },
-                { step:2, label:"표준형 간편고지", sublabel:"간편 3·10·5",
-                  badge:"+12~22%", barW:"57%",
-                  color:"bg-sky-500", tc:"text-sky-700", bc:"bg-sky-50 border-sky-200",
-                  desc:"10년 이내 입원 이력만 없으면 가입 가능, 기준 완화",
-                  qualify:"경미한 과거 치료 이력 있는 분" },
-                { step:3, label:"경증간편형", sublabel:"간편 3·5·5",
-                  badge:"+20~32%", barW:"70%",
-                  color:"bg-yellow-500", tc:"text-yellow-700", bc:"bg-yellow-50 border-yellow-200",
-                  desc:"5년 이내 입원 이력만 확인 — 경증 질환자도 가입 가능",
-                  qualify:"고혈압·당뇨 경증 등 유병자" },
-                { step:4, label:"유병자보험", sublabel:"간편 3·3·5",
-                  badge:"+28~42%", barW:"83%",
-                  color:"bg-orange-500", tc:"text-orange-700", bc:"bg-orange-50 border-orange-200",
-                  desc:"3년 이내 입원 3회 이하면 가입 시도 가능, 보험료 높음",
-                  qualify:"중증 만성질환자" },
-                { step:5, label:"초간편", sublabel:"간편 3·2·5",
-                  badge:"+38~52%", barW:"100%",
-                  color:"bg-red-500", tc:"text-red-700", bc:"bg-red-50 border-red-200",
-                  desc:"2년 이내 입원 이력만 없으면 가입 가능 — 가장 느슨한 기준",
-                  qualify:"기존 거절 이력 있는 분도 시도 가능" },
-              ].map(item=>(
-                <div key={item.step} className={`mb-3 rounded-2xl border p-4 ${item.bc}`}>
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[12px] font-black text-slate-700 shadow-sm">{item.step}</span>
-                      <div>
-                        <p className={`text-[13px] font-black leading-none ${item.tc}`}>{item.label}</p>
-                        <p className="mt-0.5 text-[10px] text-slate-400">{item.sublabel}</p>
-                      </div>
-                    </div>
-                    <span className={`rounded-full bg-white px-2.5 py-1 text-[11px] font-black shadow-sm ${item.tc}`}>{item.badge}</span>
-                  </div>
-                  <div className="mb-2 h-2 overflow-hidden rounded-full bg-white/80">
-                    <div className={`h-full rounded-full ${item.color}`} style={{width:item.barW}}/>
-                  </div>
-                  <p className="text-[11px] font-bold text-slate-600">{item.desc}</p>
-                  <p className="mt-0.5 text-[10px] text-slate-400">대상: {item.qualify}</p>
-                </div>
-              ))}
-              <p className="mt-2 text-[10px] font-bold text-slate-400">
-                ※ 실제 보험료는 나이·성별·보험사별로 상이하며, 위 수치는 40대 기준 방향성 예시입니다.
-              </p>
-            </div>
-          </div>
+            ) : (<>
+              <dl className="im-card im-stats three">
+                <div><dt>한 회사로 최저</dt><dd>{f(bestSingle.total)}</dd><dt>{bestSingle.co.name}</dt></div>
+                <div><dt>나눠 가입하면</dt><dd>{f(crossBest)}</dd><dt>월 {f(saving)} 절감</dt></div>
+                <div><dt>회사 간 차이</dt><dd>{f(companySpread)}</dd><dt>최고 - 최저</dt></div>
+              </dl>
+
+              <nav className="im-seg small wide" aria-label="보기 방식">
+                {([["company","회사별"],["coverage","담보별"],["cross","조합별"]] as [ViewTab,string][]).map(([v,l])=>(
+                  <button key={v} type="button" className={viewTab===v?"on":""} aria-pressed={viewTab===v} onClick={()=>setViewTab(v)}>{l}</button>
+                ))}
+              </nav>
+
+              {viewTab==="company" && <CompanyView totals={coTotals} rows={rows} months={payPeriod*12} crossBest={crossBest}/>}
+              {viewTab==="coverage" && <CoverageView rows={rows}/>}
+              {viewTab==="cross" && <CasesView cases={cases} crossBest={crossBest} rows={rows} payPeriod={payPeriod}/>}
+            </>)}
+
+            {mainTab==="health" && <PremiumTierCard onShowDisclosure={()=>setShowDiscPopup(true)}/>}
+          </>)}
+
+          {mainTab==="saving" && <SavingView results={savResults} monthly={monthlySav} setMonthly={setMonthlySav} payYrs={payPeriod}/>}
+          {mainTab==="dollar" && <DollarView ageBand={ageBand} gender={gender} payPeriod={payPeriod}/>}
+
+          <p className="im-warn">
+            위 보험료 비교는 나이·성별·인수기준 기반의 <strong>방향성 예시</strong>입니다. 개인의 직업·성별·병력에 따라 실제 설계 결과와 다를 수 있습니다.
+            실제 보험료는 산출일·심사결과·약관개정에 따라 달라지며, 이 도구는 담보별 회사 조합을 보여 주는 <strong>상담 보조 도구</strong>입니다.
+          </p>
         </div>
+      </div>
+
+      {showDiscPopup && (
+        <Modal title="고지 유형별 보험료 차이" desc="기준이 느슨할수록 보험료가 올라갑니다." onClose={()=>setShowDiscPopup(false)}>
+          <ol className="im-levels">
+            {DISC_LEVELS.map(item=>(
+              <li key={item.label}>
+                <div><b>{item.label}</b><small>{item.sublabel}</small><strong>{item.badge}</strong></div>
+                <span className="bar"><i style={{width:item.barW}}/></span>
+                <p>{item.desc}</p>
+                <p className="im-hint">대상: {item.qualify}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="im-hint">실제 보험료는 나이·성별·보험사별로 상이하며, 위 수치는 40대 기준 방향성 예시입니다.</p>
+        </Modal>
       )}
+    </div>
+  )
+}
+
+const DISC_LEVELS = [
+  { label:"건강고지형", sublabel:"표준체 일반고지", badge:"기준", barW:"42%", desc:"건강에 이상이 없는 표준 가입자. 모든 담보 정상 가입 가능", qualify:"건강 이력 없는 일반인" },
+  { label:"표준형 간편고지", sublabel:"간편 3·10·5", badge:"+12~22%", barW:"57%", desc:"10년 이내 입원 이력만 없으면 가입 가능, 기준 완화", qualify:"경미한 과거 치료 이력 있는 분" },
+  { label:"경증간편형", sublabel:"간편 3·5·5", badge:"+20~32%", barW:"70%", desc:"5년 이내 입원 이력만 확인. 경증 질환자도 가입 가능", qualify:"고혈압·당뇨 경증 등 유병자" },
+  { label:"유병자보험", sublabel:"간편 3·3·5", badge:"+28~42%", barW:"83%", desc:"3년 이내 입원 3회 이하면 가입 시도 가능, 보험료 높음", qualify:"중증 만성질환자" },
+  { label:"초간편", sublabel:"간편 3·2·5", badge:"+38~52%", barW:"100%", desc:"2년 이내 입원 이력만 없으면 가입 가능. 가장 느슨한 기준", qualify:"기존 거절 이력 있는 분도 시도 가능" },
+]
+
+function Pick<T extends string|number>({ label, value, options, onChange }: { label:string; value:T; options:[T,string][]; onChange:(v:T)=>void }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="im-label">{label}</p>
+      <div className="im-types auto">
+        {options.map(([v,l])=><button key={v} type="button" className={value===v?"on":""} aria-pressed={value===v} onClick={()=>onChange(v)}>{l}</button>)}
+      </div>
     </div>
   )
 }
@@ -628,55 +440,29 @@ export default function PremiumComparePage() {
 // ══════════════════════════════════════════════════════════
 function CompanyView({ totals, rows, months, crossBest }: {
   totals:{co:Company;total:number}[]
-  rows:{cov:Coverage;best?:{co:Company;prem:number};worst?:{co:Company;prem:number}}[]
+  rows:{cov:Coverage;best?:{co:Company;prem:number}}[]
   months:number; crossBest:number
 }) {
-  const low = totals[0]?.total??0
   return (
-    <section className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="bg-[#163f76] px-5 py-3 text-white">
-        <h2 className="text-[14px] font-black">회사별 총 보험료 순위</h2>
-        <p className="text-[10px] text-blue-200">현재 조건 기준 · 선택 담보 합산</p>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-[800px] w-full border-collapse text-[12px]">
-          <thead className="bg-slate-100 text-[10px]">
-            <tr>
-              <th className="p-3 w-10">순위</th><th className="p-3 text-left">보험사</th>
-              <th className="p-3">구분</th><th className="p-3">월 보험료</th>
-              <th className="p-3">총 납입</th><th className="p-3">교차 대비</th>
-              <th className="p-3 text-left">인수 특성</th>
-            </tr>
-          </thead>
-          <tbody>
-            {totals.map((item,i)=>{
-              const strong=rows.filter(r=>r.best?.co.id===item.co.id).map(r=>r.cov.title)
-              return (
-                <tr key={item.co.id} className={`border-b border-slate-100 ${item.total===low?"bg-blue-50/30":""}`}>
-                  <td className="p-3 text-center">
-                    <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-black ${i===0?"bg-yellow-100 text-yellow-700":i===1?"bg-slate-100 text-slate-500":i===2?"bg-amber-100 text-amber-600":"bg-slate-50 text-slate-400"}`}>{i+1}</span>
-                  </td>
-                  <td className="p-3 font-black">{item.co.name}</td>
-                  <td className="p-3 text-center"><span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${item.co.type==="생명"?"bg-blue-100 text-blue-700":"bg-orange-100 text-orange-700"}`}>{item.co.type}</span></td>
-                  <td className={`p-3 text-center text-[14px] font-black ${item.total===low?"text-blue-600":""}`}>{f(item.total)}</td>
-                  <td className="p-3 text-center font-black">{f(item.total*months)}</td>
-                  <td className="p-3 text-center font-bold">{item.total>crossBest?<span className="text-orange-600">+{f(item.total-crossBest)}</span>:<span className="text-emerald-600">교차동일</span>}</td>
-                  <td className="p-3 text-[10px] text-slate-500 max-w-[200px]">{strong.slice(0,2).join(" · ")||item.co.uwNote}</td>
-                </tr>
-              )
-            })}
-            <tr className="border-t-2 border-purple-200 bg-purple-50/40">
-              <td className="p-3 text-center"><span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-purple-100 text-[12px] text-purple-700">★</span></td>
-              <td className="p-3 font-black text-purple-700">🔀 교차설계</td>
-              <td className="p-3 text-center"><span className="rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-black text-purple-700">최적</span></td>
-              <td className="p-3 text-center text-[14px] font-black text-purple-700">{f(crossBest)}</td>
-              <td className="p-3 text-center font-black text-purple-700">{f(crossBest*months)}</td>
-              <td className="p-3 text-center font-black text-emerald-600">기준</td>
-              <td className="p-3 text-[10px] font-bold text-purple-600" colSpan={1}>담보별 최저회사 자동 조합 — 사람이 직접 불가능</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <section className="im-card">
+      <div className="im-card-head"><h2>회사별 월 보험료</h2><span className="im-hint">낮은 순</span></div>
+      <ol className="im-rank">
+        <li className="best">
+          <span className="im-type">조합</span>
+          <span><b>담보별 최저 회사 조합</b><small>총 납입 {f(crossBest*months)}</small></span>
+          <span className="amt"><b>{f(crossBest)}</b><small>비교 기준</small></span>
+        </li>
+        {totals.map((item,i)=>{
+          const strong=rows.filter(r=>r.best?.co.id===item.co.id).map(r=>r.cov.title)
+          return (
+            <li key={item.co.id}>
+              <span className="im-type">{i+1}</span>
+              <span><b>{item.co.name}</b><small>{item.co.type} · 총 납입 {f(item.total*months)}</small><small>{strong.length ? `최저 담보: ${strong.slice(0,2).join(", ")}` : item.co.uwNote}</small></span>
+              <span className="amt"><b>{f(item.total)}</b><small>{item.total>crossBest ? `+${f(item.total-crossBest)}` : "조합과 같음"}</small></span>
+            </li>
+          )
+        })}
+      </ol>
     </section>
   )
 }
@@ -688,165 +474,68 @@ function CoverageView({ rows }: {
   rows:{cov:Coverage;active:boolean;amount:number;best?:{co:Company;prem:number};worst?:{co:Company;prem:number};sorted:{co:Company;prem:number}[]}[]
 }) {
   const [exp,setExp]=useState<string|null>(null)
-  const catColor:Record<string,string>={ 암:"bg-blue-100 text-blue-800", 뇌심장:"bg-purple-100 text-purple-800", 수술:"bg-green-100 text-green-800", 간병:"bg-amber-100 text-amber-800", 사망:"bg-red-100 text-red-800" }
   return (
-    <section className="mb-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="bg-[#163f76] px-5 py-3 text-white">
-        <h2 className="text-[14px] font-black">담보별 최저·최고 범위 · 광의/협의 비교</h2>
-        <p className="text-[10px] text-blue-200">담보명 클릭 시 전사 순위 · 광의(넓은 보장)는 더 비쌈</p>
+    <section className="im-stack">
+      <div className="im-result-head"><h2>담보별 최저와 최고</h2><span>누르면 전체 순위</span></div>
+      <div className="im-rows">
+        {rows.filter(r=>r.active&&r.best&&r.worst).map(row=>{
+          const open=exp===row.cov.id
+          return (
+            <article key={row.cov.id} className={`im-row${open?" open":""}`}>
+              <button type="button" className="im-row-head cov" aria-expanded={open} onClick={()=>setExp(open?null:row.cov.id)}>
+                <span className="im-row-main"><b>{row.cov.title}</b><small>{fm(row.amount)} · {row.best!.co.name} 최저</small></span>
+                <span className="im-row-amt"><b>{f(row.best!.prem)}</b><small>최고 {f(row.worst!.prem)}</small></span>
+                <ChevronDown size={18} className="chev" />
+              </button>
+              {open && (
+                <div className="im-row-body">
+                  <p>{row.cov.rankNote}</p>
+                  <p className="im-hint">확인할 점: {row.cov.checkPoint}. {row.cov.sensitivityTags.join(", ")}에 따라 보험료 차이가 큽니다.</p>
+                  <dl className="im-pay">
+                    {row.sorted.map((item,i)=><div key={item.co.id}><dt>{i+1}위 {item.co.name}</dt><dd>{f(item.prem)}</dd></div>)}
+                  </dl>
+                </div>
+              )}
+            </article>
+          )
+        })}
       </div>
-      <div className="overflow-x-auto">
-        <table className="min-w-[900px] w-full border-collapse text-[11px]">
-          <thead className="bg-slate-100 text-[10px]">
-            <tr>
-              <th className="p-2.5 text-left">담보명</th><th className="p-2.5">가입금액</th>
-              <th className="p-2.5">최저</th><th className="p-2.5">최고</th>
-              <th className="p-2.5">범위차이</th><th className="p-2.5 min-w-[120px]">범위 바</th>
-              <th className="p-2.5 text-left">순위 특성</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(row=>{
-              if(!row.active) return null
-              const diff=(row.worst?.prem??0)-(row.best?.prem??0)
-              const pctLow=row.best&&row.worst&&row.worst.prem>0?Math.round(row.best.prem/row.worst.prem*100):50
-              const isExp=exp===row.cov.id
-              return (<>
-                <tr key={row.cov.id} onClick={()=>setExp(isExp?null:row.cov.id)}
-                  className="cursor-pointer border-b border-slate-100 hover:bg-slate-50">
-                  <td className="p-2.5">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="font-black text-[12px]">{row.cov.title}</span>
-                      <span className={`rounded px-1.5 py-0.5 text-[9px] font-black ${catColor[row.cov.category]||""}`}>{row.cov.category}</span>
-                      <span className="text-slate-300 text-[10px]">{isExp?"▲":"▼"}</span>
-                    </div>
-                    <div className="flex gap-1 mt-0.5">
-                      {row.cov.sensitivityTags.map(t=><span key={t} className={`text-[8px] px-1 py-0.5 rounded font-black ${t==="나이"?"bg-orange-100 text-orange-700":t==="성별"?"bg-pink-100 text-pink-700":"bg-purple-100 text-purple-700"}`}>{t}민감</span>)}
-                    </div>
-                  </td>
-                  <td className="p-2.5 text-center font-black text-blue-600">{fm(row.amount)}</td>
-                  <td className="p-2.5 text-center font-black text-emerald-600">{f(row.best?.prem??0)}</td>
-                  <td className="p-2.5 text-center font-black text-red-500">{f(row.worst?.prem??0)}</td>
-                  <td className="p-2.5 text-center font-black text-orange-600">+{f(diff)}</td>
-                  <td className="p-2.5">
-                    <div className="relative h-3 rounded-full bg-slate-100">
-                      <div className="absolute left-0 top-0 h-full rounded-l-full bg-emerald-400" style={{width:`${pctLow}%`}}/>
-                      <div className="absolute top-0 h-full rounded-r-full bg-red-400" style={{left:`${pctLow}%`,right:0}}/>
-                    </div>
-                    <p className="mt-0.5 text-center text-[8px] text-slate-400">최저↔최고</p>
-                  </td>
-                  <td className="p-2.5 text-[10px] text-slate-500 max-w-[200px] leading-4">{row.cov.rankNote}</td>
-                </tr>
-                {isExp && (
-                  <tr key={`${row.cov.id}-exp`} className="border-b border-slate-200 bg-slate-50">
-                    <td colSpan={7} className="px-4 py-3">
-                      <p className="mb-2 text-[9px] font-black text-slate-400 tracking-wider">전 회사 순위</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {row.sorted.map((item,i)=>(
-                          <div key={item.co.id} className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${i===0?"bg-blue-50 border-blue-200":i===row.sorted.length-1?"bg-red-50 border-red-200":"bg-white border-slate-200"}`}>
-                            <span className={`text-[10px] font-black ${i===0?"text-blue-600":i===row.sorted.length-1?"text-red-500":"text-slate-400"}`}>{i+1}위</span>
-                            <span className="font-black text-slate-700">{item.co.name}</span>
-                            <span className={i===0?"text-blue-600":i===row.sorted.length-1?"text-red-500":"text-slate-600"}>{f(item.prem)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </>)
-            })}
-          </tbody>
-        </table>
-      </div>
+      <p className="im-hint">뇌혈관질환처럼 보장 범위가 넓은 담보(광의)는 뇌출혈 같은 좁은 담보(협의)보다 보험료가 높습니다.</p>
     </section>
   )
 }
 
 // ══════════════════════════════════════════════════════════
-// 경우의 수 + 교차설계 상세
+// 조합별 비교 + 담보별 선택 회사
 // ══════════════════════════════════════════════════════════
-function CasesView({ cases, maxVal, crossBest, bestSingle, rows, payPeriod }: {
-  cases:{label:string;sublabel:string;total:number;color:string}[]
-  maxVal:number; crossBest:number; bestSingle:number; payPeriod:number
-  rows:{cov:Coverage;active:boolean;best?:{co:Company;prem:number}}[]
+function CasesView({ cases, crossBest, rows, payPeriod }: {
+  cases:{label:string;sublabel:string;total:number}[]
+  crossBest:number; payPeriod:number
+  rows:{cov:Coverage;active:boolean;amount:number;best?:{co:Company;prem:number}}[]
 }) {
-  const minVal = cases.length?cases[0].total:0
+  const minVal = cases[0]?.total??0
   const crossRows = rows.filter(r=>r.active&&(r.best?.prem??0)>0)
-  return (
-    <div className="mb-4 space-y-4">
-      {/* 경우의 수 카드 */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="mb-3 text-[12px] font-black text-slate-700">🔀 경우의 수 비교 — 낮은 보험료 순</p>
-        <div className={`grid gap-3 ${cases.length<=3?"grid-cols-3":cases.length<=4?"grid-cols-4":"grid-cols-3 md:grid-cols-4"}`}>
-          {cases.map((c,i)=>{
-            const pct=maxVal>0?Math.round(c.total/maxVal*100):0
-            const isBest=i===0
-            const saveAmt=c.total-minVal
-            return (
-              <div key={c.label} className="overflow-hidden rounded-2xl shadow-sm border border-slate-100">
-                <div className="p-3" style={{background:c.color}}>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <p className="text-[10px] font-black text-white/80">{c.sublabel}{isBest&&" 🏆"}</p>
-                      <p className="text-[11px] font-black text-white mt-0.5 leading-4">{c.label}</p>
-                    </div>
-                  </div>
-                  <p className="mt-2 text-[18px] font-black text-white">{f(c.total)}</p>
-                  <p className="text-[9px] text-white/60">/월 · 총 {f(c.total*payPeriod*12)}</p>
-                </div>
-                <div className="bg-white p-2.5">
-                  <div className="mb-1.5 h-2 rounded-full bg-slate-100">
-                    <div className="h-full rounded-full transition-all" style={{width:`${pct}%`,background:c.color}}/>
-                  </div>
-                  {isBest
-                    ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-700">✔ 최저 보험료</span>
-                    : saveAmt>0
-                      ? <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-black text-red-600">최저보다 +{f(saveAmt)}</span>
-                      : null}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
-
-      {/* 교차설계 담보별 상세 */}
-      {crossRows.length>0 && (
-        <section className="overflow-hidden rounded-2xl border border-purple-200 bg-white shadow-sm">
-          <div className="bg-[#4c1d95] px-5 py-3 text-white">
-            <h2 className="text-[14px] font-black">🔀 교차설계 담보별 상세 — 전사 최적 조합</h2>
-            <p className="text-[10px] text-purple-200">각 담보마다 가장 저렴한 회사를 자동 선택한 결과</p>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="min-w-[600px] w-full border-collapse text-[11px]">
-              <thead className="bg-purple-50 text-[10px]">
-                <tr>
-                  <th className="p-3 text-left">담보명</th>
-                  <th className="p-3">가입금액</th>
-                  <th className="p-3 text-purple-700">선택 회사</th>
-                  <th className="p-3 text-purple-700">보험료</th>
-                </tr>
-              </thead>
-              <tbody>
-                {crossRows.map(row=>(
-                  <tr key={row.cov.id} className="border-b border-slate-100">
-                    <td className="p-3 font-black">{row.cov.title}</td>
-                    <td className="p-3 text-center font-bold text-blue-600">{fm(row.cov.amount["standard"])}</td>
-                    <td className="p-3 text-center font-black text-purple-700">{row.best?.co.name}</td>
-                    <td className="p-3 text-center font-black text-emerald-600">{f(row.best?.prem??0)}</td>
-                  </tr>
-                ))}
-                <tr className="border-t-2 border-purple-300 bg-purple-50">
-                  <td colSpan={3} className="p-3 text-right font-black text-purple-700">교차설계 합계</td>
-                  <td className="p-3 text-center text-[15px] font-black text-purple-700">{f(crossBest)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-    </div>
-  )
+  return (<>
+    <section className="im-card">
+      <div className="im-card-head"><h2>담보별 최저 회사 조합</h2><span className="im-hint">{f(crossBest)}</span></div>
+      <dl className="im-pay">
+        {crossRows.map(row=><div key={row.cov.id}><dt>{row.cov.title}<small>{fm(row.amount)} · {row.best?.co.name}</small></dt><dd>{f(row.best?.prem??0)}</dd></div>)}
+        <div className="sum"><dt>월 합계</dt><dd>{f(crossBest)}</dd></div>
+      </dl>
+    </section>
+    <section className="im-card">
+      <div className="im-card-head"><h2>가입 방법별 월 보험료</h2><span className="im-hint">낮은 순</span></div>
+      <ol className="im-rank">
+        {cases.map((c,i)=>(
+          <li key={c.label} className={i===0?"best":""}>
+            <span className="im-type">{i+1}</span>
+            <span><b>{c.label}</b><small>{c.sublabel} · 총 납입 {f(c.total*payPeriod*12)}</small></span>
+            <span className="amt"><b>{f(c.total)}</b><small>{i===0?"최저":`+${f(c.total-minVal)}`}</small></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  </>)
 }
 
 // ══════════════════════════════════════════════════════════
@@ -888,123 +577,69 @@ const SHORT_PAY_WHOLE_LIFE_JUNE: Record<5 | 7, ShortPayWholeLifeProduct[]> = {
 }
 
 function ShortPayWholeLifeJuneTable() {
-  const groups = [
-    { payYears: 7 as const, title: "6월 추천 단기납 종신보험 (7년납)", bg: "bg-[#faf5dc]" },
-    { payYears: 5 as const, title: "6월 추천 단기납 종신보험 (5년납)", bg: "bg-[#fff1df]" },
-  ]
-
+  const [years, setYears] = useState<5|7>(7)
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#0b2a63] px-5 py-3 text-white">
-        <div>
-          <h2 className="text-[14px] font-black">6월 추천 단기납 종신보험</h2>
-          <p className="text-[10px] text-blue-100">업로드 자료 기준 · 완납시점/10년시점 환급률</p>
-        </div>
-        <span className="rounded-full bg-white/15 px-3 py-1 text-[10px] font-black">2026년 6월 기준</span>
-      </div>
-      <div className="grid gap-4 p-4 xl:grid-cols-2">
-        {groups.map(group => (
-          <div key={group.payYears} className="overflow-hidden rounded-xl border border-slate-200">
-            <div className="border-b border-slate-200 bg-slate-50 px-4 py-3">
-              <h3 className="text-[15px] font-black text-slate-900">{group.title}</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="min-w-[620px] w-full border-collapse text-[11px]">
-                <thead className="bg-[#072b66] text-white">
-                  <tr>
-                    <th className="p-3 text-center">순위</th>
-                    <th className="p-3 text-center">보험사</th>
-                    <th className="p-3 text-left">상품명</th>
-                    <th className="p-3 text-center">완납시점</th>
-                    <th className="p-3 text-center">10년시점</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {SHORT_PAY_WHOLE_LIFE_JUNE[group.payYears].map((item, index) => {
-                    const highlighted = index < 2
-                    return (
-                      <tr key={`${group.payYears}-${item.company}-${item.product}`} className={`border-b border-slate-200 ${highlighted ? group.bg : "bg-white"}`}>
-                        <td className="p-3 text-center text-[13px] font-black text-slate-900">{item.rank}</td>
-                        <td className="p-3 text-center font-black text-slate-900">{item.company}</td>
-                        <td className="p-3 font-black text-slate-900">{item.product}</td>
-                        <td className="p-3 text-center font-black text-slate-900">{item.paidUpRate.toFixed(1)}%</td>
-                        <td className={`p-3 text-center text-[13px] font-black ${highlighted ? "text-red-600" : "text-slate-900"}`}>{item.year10Rate.toFixed(1)}%</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
+    <section className="im-card">
+      <div className="im-card-head"><h2>단기납 종신보험 환급률</h2><span className="im-badge">2026년 6월 기준</span></div>
+      <Pick label="납입기간" value={years} options={[[7,"7년납"],[5,"5년납"]]} onChange={setYears}/>
+      <ol className="im-rank">
+        {SHORT_PAY_WHOLE_LIFE_JUNE[years].map(item=>(
+          <li key={`${item.company}-${item.product}`}>
+            <span className="im-type">{item.rank}</span>
+            <span><b>{item.company}</b><small>{item.product}</small></span>
+            <span className="amt"><b>{item.year10Rate.toFixed(1)}%</b><small>완납 때 {item.paidUpRate.toFixed(1)}%</small></span>
+          </li>
         ))}
-      </div>
+      </ol>
+      <p className="im-hint">큰 숫자는 10년 시점 환급률입니다. 업로드 자료 기준이며 지금 판매 조건은 각 회사에 확인하세요.</p>
     </section>
   )
 }
 
-function SavingView({ results, monthly, payYrs }: {results:{co:Company;fv:number;pension:number}[];monthly:number;payYrs:number}) {
+function SavingView({ results, monthly, setMonthly, payYrs }: {results:{co:Company;fv:number;pension:number}[];monthly:number;setMonthly:(v:number)=>void;payYrs:number}) {
   const months=payYrs*12
   const yrs=[1,2,3,5,7,10,15,20,25,30]
   const matrix=yrs.map(yr=>{
     const cells=results.map(r=>({co:r.co,amount:monthly*Math.min(yr,payYrs)*12*(refundRate(r.co,yr,payYrs)/100),rate:refundRate(r.co,yr,payYrs)}))
-    const valid=cells.filter(c=>c.amount>0)
-    return {yr,cells,min:Math.min(...valid.map(c=>c.amount)),max:Math.max(...valid.map(c=>c.amount))}
+    return {yr,cells,max:Math.max(...cells.map(c=>c.amount))}
   })
-  return (
-    <div className="space-y-4 mb-4">
-      <ShortPayWholeLifeJuneTable />
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="bg-[#163f76] px-5 py-3 text-white"><h2 className="text-[14px] font-black">단기납 종신·저축성 환급률 비교</h2></div>
-        <div className="overflow-x-auto">
-          <table className="min-w-[800px] w-full border-collapse text-[11px]">
-            <thead className="bg-slate-100 text-[10px]">
-              <tr><th className="p-3 text-left">보험사</th><th className="p-3">예시이율</th><th className="p-3">5년</th><th className="p-3">7년</th><th className="p-3">10년</th><th className="p-3">총납입</th><th className="p-3">적립액</th><th className="p-3">월연금</th></tr>
-            </thead>
-            <tbody>
-              {results.map((r,i)=>(
-                <tr key={r.co.id} className="border-b border-slate-100">
-                  <td className="p-3 font-black">{r.co.name}</td>
-                  <td className="p-3 text-center font-black text-blue-600">{r.co.savingRate}%</td>
-                  <td className="p-3 text-center">{r.co.refund5}%</td>
-                  <td className="p-3 text-center">{r.co.refund7}%</td>
-                  <td className="p-3 text-center">{r.co.refund10}%</td>
-                  <td className="p-3 text-center font-bold">{f(monthly*months)}</td>
-                  <td className={`p-3 text-center font-black ${i===0?"text-blue-600":""}`}>{f(r.fv)}</td>
-                  <td className="p-3 text-center font-black text-emerald-600">{f(r.pension)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="bg-[#163f76] px-5 py-3 text-white"><h2 className="text-[14px] font-black">연차별 해약환급금 비교</h2></div>
-        <div className="overflow-x-auto">
-          <table className="min-w-[900px] w-full border-collapse text-[11px]">
-            <thead>
-              <tr className="bg-slate-100 text-[10px]">
-                <th className="sticky left-0 z-10 bg-slate-100 p-3 text-left">연차</th>
-                {results.map(r=><th key={r.co.id} className="p-3 min-w-[120px]"><p className="font-black">{r.co.name}</p><p className="text-[9px] text-slate-400">{r.co.refund10}%</p></th>)}
+  return (<>
+    <ShortPayWholeLifeJuneTable />
+    <section className="im-card">
+      <div className="im-card-head"><h2>저축성 적립액 비교</h2></div>
+      <label className="im-amount">
+        <span>월 납입액</span>
+        <input className="im-input" type="number" inputMode="numeric" min={0} step={10000} value={monthly} onChange={e=>setMonthly(Math.max(0,Number(e.target.value)||0))}/>
+        <i>원</i>
+      </label>
+      <p className="im-hint">{payYrs}년 동안 총 {f(monthly*months)}을 냅니다. 납입기간은 고객 조건에서 바꿉니다.</p>
+      <ol className="im-rank">
+        {results.map((r,i)=>(
+          <li key={r.co.id}>
+            <span className="im-type">{i+1}</span>
+            <span><b>{r.co.name}</b><small>예시이율 {r.co.savingRate}% · 월연금 {f(r.pension)}</small><small>환급률 5년 {r.co.refund5}% · 7년 {r.co.refund7}% · 10년 {r.co.refund10}%</small></span>
+            <span className="amt"><b>{f(r.fv)}</b><small>적립액</small></span>
+          </li>
+        ))}
+      </ol>
+    </section>
+    <section className="im-card">
+      <div className="im-card-head"><h2>연차별 해약환급금</h2><span className="im-hint">옆으로 밀어 보기</span></div>
+      <div className="im-xscroll">
+        <table className="im-table matrix">
+          <thead><tr><th>연차</th>{results.map(r=><th key={r.co.id}>{r.co.name}</th>)}</tr></thead>
+          <tbody>
+            {matrix.map(row=>(
+              <tr key={row.yr}>
+                <th>{row.yr}년</th>
+                {row.cells.map(cell=><td key={cell.co.id} className={cell.amount>0&&cell.amount===row.max?"top":""}>{f(cell.amount)}<small>{cell.rate.toFixed(1)}%</small></td>)}
               </tr>
-            </thead>
-            <tbody>
-              {matrix.map(row=>(
-                <tr key={row.yr} className={`border-b border-slate-100 ${[5,10,20].includes(row.yr)?"bg-slate-50":""}`}>
-                  <td className="sticky left-0 z-10 bg-inherit p-3 font-black">{row.yr}년</td>
-                  {row.cells.map(cell=>(
-                    <td key={cell.co.id} className={`p-3 text-center font-black ${cell.amount===row.max?"text-blue-600":cell.amount===row.min?"text-red-500":""}`}>
-                      <p>{f(cell.amount)}</p>
-                      <p className="text-[9px]">({cell.rate.toFixed(1)}%)</p>
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  )
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </>)
 }
 
 // ══════════════════════════════════════════════════════════
@@ -1022,67 +657,22 @@ function DollarView({ageBand,gender,payPeriod}:{ageBand:AgeBandKey;gender:string
   const pf=PAY_FACTOR[payPeriod]??1
   const eligible=DOLLAR_PRODS.filter(p=>p.base[ageBand][(gender as "남성"|"여성")]>0)
   return (
-    <div className="mb-4 space-y-4">
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="bg-[#163f76] px-5 py-3 text-white">
-          <h2 className="text-[14px] font-black">💵 달러종신 · 달러연금 비교</h2>
-          <p className="text-[10px] text-blue-200">기준: 1만달러 · {AGE_LABEL[ageBand]} · {gender} · {payPeriod}년납 · 환율 1,350원</p>
-        </div>
-        {eligible.length===0
-          ? <p className="p-8 text-center text-[13px] font-bold text-slate-400">선택한 나이대({AGE_LABEL[ageBand]})는 가입 불가. 다른 나이대를 선택하세요.</p>
-          : (
-            <div className="overflow-x-auto">
-              <table className="min-w-[800px] w-full border-collapse text-[11px]">
-                <thead className="bg-slate-100 text-[10px]">
-                  <tr><th className="p-3 text-left">상품</th><th className="p-3">보험사</th><th className="p-3">유형</th><th className="p-3">월보험료(원)</th><th className="p-3">10년환급</th><th className="p-3">20년환급</th><th className="p-3">30년환급</th><th className="p-3">월연금($)</th><th className="p-3 text-left">특성</th></tr>
-                </thead>
-                <tbody>
-                  {eligible.map((p,i)=>{
-                    const base=p.base[ageBand][(gender as "남성"|"여성")]
-                    const monthly=Math.round(base*pf)
-                    return (
-                      <tr key={p.id} className={`border-b border-slate-100 ${i===0?"bg-blue-50/20":""}`}>
-                        <td className="p-3 font-black">{p.name}</td>
-                        <td className="p-3 text-center font-bold">{p.company}</td>
-                        <td className="p-3 text-center"><span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${p.type==="달러종신"?"bg-blue-100 text-blue-700":"bg-emerald-100 text-emerald-700"}`}>{p.type}</span></td>
-                        <td className="p-3 text-center text-[14px] font-black text-blue-700">{f(monthly)}</td>
-                        <td className="p-3 text-center">{p.r10}%</td>
-                        <td className="p-3 text-center font-bold text-blue-600">{p.r20}%</td>
-                        <td className="p-3 text-center font-bold text-emerald-600">{p.r30}%</td>
-                        <td className="p-3 text-center font-black text-purple-700">${p.pension}/월</td>
-                        <td className="p-3 text-[10px] text-slate-500">{p.note}</td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-      </section>
-      <p className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-[11px] font-bold text-amber-900">
-        💡 달러 상품은 환율 변동에 따라 원화 환산액이 달라집니다. 장기 자산 분산·달러 헤지 목적. 실제 산출액은 보험사 시스템을 통해 확인하세요.
-      </p>
-    </div>
-  )
-}
-
-// ─── 공통 소형 컴포넌트 ───────────────────────────────────
-function Input({ label, value, onChange }: { label: string; value: number; onChange: (value: string) => void }) {
-  return (
-    <label>
-      <span className="mb-2 block text-[12px] font-black text-slate-500">{label}</span>
-      <input value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-[14px] font-bold outline-none focus:border-[#2563eb]" />
-    </label>
-  )
-}
-
-function Select({ label, value, onChange, options, labels }: { label: string; value: string; onChange: (value: string) => void; options: string[]; labels?: Record<string, string> }) {
-  return (
-    <label>
-      <span className="mb-2 block text-[12px] font-black text-slate-500">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-full rounded-xl border border-slate-200 px-3 text-[14px] font-bold outline-none focus:border-[#2563eb]">
-        {options.map((opt) => <option key={opt} value={opt}>{labels?.[opt] || opt}</option>)}
-      </select>
-    </label>
+    <section className="im-card">
+      <div className="im-card-head"><h2>달러종신 · 달러연금</h2></div>
+      <p className="im-hint">1만달러 기준 · {AGE_LABEL[ageBand]} {gender} · {payPeriod}년납 · 환율 1,350원</p>
+      {eligible.length===0 ? (
+        <div className="im-empty"><b>{AGE_LABEL[ageBand]}는 가입할 수 없습니다</b><p>고객 조건에서 다른 나이대를 골라 주세요.</p></div>
+      ) : (
+        <ol className="im-rank plain">
+          {eligible.map(p=>(
+            <li key={p.id}>
+              <span><b>{p.name}</b><small>{p.note} · 월연금 ${p.pension}</small><small>환급률 10년 {p.r10}% · 20년 {p.r20}% · 30년 {p.r30}%</small></span>
+              <span className="amt"><b>{f(Math.round(p.base[ageBand][(gender as "남성"|"여성")]*pf))}</b><small>월 보험료</small></span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="im-warn">달러 상품은 환율 변동에 따라 원화 환산액이 달라집니다. 장기 자산 분산·달러 헤지 목적이며, 실제 산출액은 보험사 시스템을 통해 확인하세요.</p>
+    </section>
   )
 }

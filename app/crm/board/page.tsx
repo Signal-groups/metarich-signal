@@ -1,22 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { Plus, Search } from 'lucide-react'
 import { supabase } from '../../../lib/supabase'
-import { Suspense } from 'react'
+import { isDbCustomer } from '@/lib/customerKind'
+import LoadingScreen from '@/app/components/LoadingScreen'
+import { KindBadge, STATUSES, formatWon } from '../crmShared'
 
-/* ─── 상수 ─────────────────────────────────────────────── */
-const COLUMNS: { key: string; label: string; color: string; bg: string; border: string }[] = [
-  { key: 'new',        label: '신규 접수',  color: '#64748b', bg: '#f8fafc', border: '#e2e8f0' },
-  { key: 'analysis',   label: '분석 중',    color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe' },
-  { key: 'consulting', label: '상담 진행',  color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
-  { key: 'proposal',   label: '제안 완료',  color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
-  { key: 'contracted', label: '계약 체결',  color: '#059669', bg: '#f0fdf4', border: '#bbf7d0' },
-  { key: 'managing',   label: '관리 중',    color: '#0891b2', bg: '#ecfeff', border: '#a5f3fc' },
-  { key: 'hold',       label: '보류',       color: '#dc2626', bg: '#fff7ed', border: '#fed7aa' },
-]
+/* 업무보드에서만 쓰는 긴 이름 */
+const COLUMN_LABEL: Record<string, string> = {
+  new: '신규 접수', analysis: '분석 중', consulting: '상담 진행', proposal: '제안 완료',
+  contracted: '계약 체결', managing: '관리 중', hold: '보류',
+}
 
-/* ─── 고객 카드 ─────────────────────────────────────────── */
 interface Customer {
   id: string
   name: string
@@ -24,278 +21,122 @@ interface Customer {
   status: string
   monthly_premium?: number
   join_date?: string
-  birth_date?: string
   gender?: string
+  tags?: string[] | null
   memo?: string
 }
 
-function fmtPremium(v?: number) {
-  if (!v) return null
-  const w = Math.round(v / 10_000)
-  return `${w.toLocaleString()}만원`
-}
-
-function daysAgo(dateStr?: string): number | null {
-  if (!dateStr) return null
-  const d = new Date(dateStr)
-  return Math.round((Date.now() - d.getTime()) / 86_400_000)
-}
-
-/* ─── 메인 보드 ─────────────────────────────────────────── */
-function BoardContent() {
-  const [customers, setCustomers]     = useState<Customer[]>([])
-  const [loading, setLoading]         = useState(true)
-  const [search, setSearch]           = useState('')
-  const [dragging, setDragging]       = useState<string | null>(null)
-  const [dragOver, setDragOver]       = useState<string | null>(null)
-  const [saving, setSaving]           = useState<string | null>(null)
-  const dragCustomer                  = useRef<Customer | null>(null)
+export default function BoardPage() {
+  const [customers, setCustomers] = useState<Customer[]>([])
+  const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [search, setSearch] = useState('')
+  const [kind, setKind] = useState<'all' | 'normal' | 'db'>('all')
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [dragOver, setDragOver] = useState<string | null>(null)
+  const [saving, setSaving] = useState<string | null>(null)
+  // 휴대폰에서는 한 번에 한 단계만 보인다. 대시보드에서 넘어온 단계가 있으면 그것부터 연다.
+  const [picked, setPicked] = useState(() => (typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('status') || ''))
 
   useEffect(() => {
     const load = async () => {
       const { data: { session } } = await supabase.auth.getSession()
-      if (!session) return
-      const { data } = await supabase
-        .from('customers').select('id,name,phone,status,monthly_premium,join_date,birth_date,gender,memo')
-        .eq('advisor_id', session.user.id).is('deleted_at', null)
-        .order('join_date', { ascending: false })
-      setCustomers(data || [])
+      if (session) {
+        const { data, error } = await supabase
+          .from('customers').select('id,name,phone,status,monthly_premium,join_date,gender,tags,memo:consulting_summary')
+          .eq('advisor_id', session.user.id).is('deleted_at', null)
+          .order('join_date', { ascending: false })
+        setCustomers(data || [])
+        setFailed(!!error)
+      }
       setLoading(false)
     }
-    load()
+    void load()
   }, [])
 
-  const filtered = search.trim()
-    ? customers.filter((c) => c.name?.includes(search) || c.phone?.includes(search))
-    : customers
-
-  /* ── 드래그 핸들러 ─────────────────────────────────────── */
-  const onDragStart = useCallback((c: Customer) => {
-    dragCustomer.current = c
-    setDragging(c.id)
-  }, [])
-
-  const onDragEnd = useCallback(() => {
-    setDragging(null)
+  const move = async (id: string, status: string) => {
+    const before = customers.find((c) => c.id === id)
     setDragOver(null)
-    dragCustomer.current = null
-  }, [])
-
-  const onDrop = useCallback(async (colKey: string) => {
-    const c = dragCustomer.current
-    if (!c || c.status === colKey) { setDragOver(null); return }
-
-    setSaving(c.id)
-    setCustomers((prev) => prev.map((x) => x.id === c.id ? { ...x, status: colKey } : x))
-
-    const { error } = await supabase
-      .from('customers').update({ status: colKey }).eq('id', c.id)
+    if (!before || before.status === status) return
+    const apply = (value: string) => setCustomers((prev) => prev.map((c) => (c.id === id ? { ...c, status: value } : c)))
+    setSaving(id)
+    apply(status)
+    const { error } = await supabase.from('customers').update({ status }).eq('id', id)
     if (error) {
-      // 실패 시 원상복구
-      setCustomers((prev) => prev.map((x) => x.id === c.id ? { ...x, status: c.status } : x))
-      alert('상태 변경에 실패했습니다.')
+      apply(before.status)
+      alert('상태를 바꾸지 못했습니다. 다시 시도해 주세요.')
     }
     setSaving(null)
-    setDragOver(null)
-  }, [])
-
-  if (loading) {
-    return (
-      <div style={{ minHeight: 300, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 28, height: 28, border: '3px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin .8s linear infinite' }} />
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      </div>
-    )
   }
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 80px)', gap: 0 }}>
+  if (loading) return <LoadingScreen />
 
-      {/* ── 헤더 ───────────────────────────────────────────── */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16, flexShrink: 0 }}>
+  const keyword = search.trim()
+  const visible = customers.filter((c) =>
+    (kind === 'all' || isDbCustomer(c.tags) === (kind === 'db')) && (!keyword || c.name?.includes(keyword) || c.phone?.includes(keyword)))
+  const countOf = (key: string) => visible.filter((c) => c.status === key).length
+  const current = picked || STATUSES.find((s) => countOf(s.key) > 0)?.key || 'new'
+
+  return (
+    <div className="im im-stack">
+      <header className="im-page-head">
         <div>
-          <h1 style={{ fontSize: 20, fontWeight: 900, color: '#1a2744', margin: 0 }}>📋 업무보드</h1>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>카드를 드래그해서 상태를 변경하세요</div>
+          <h1>업무보드</h1>
+          <p className="im-pc-only">카드를 끌어 옮기거나 카드 안에서 단계를 고르세요.</p>
         </div>
-        <div style={{ flex: 1 }} />
-        <div style={{ position: 'relative' }}>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="이름 또는 전화번호 검색..."
-            style={{
-              padding: '8px 12px 8px 36px', border: '1px solid #e2e8f0',
-              borderRadius: 10, fontSize: 13, color: '#1a2744', outline: 'none', width: 220,
-            }}
-          />
-          <span style={{ position: 'absolute', left: 11, top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', fontSize: 14 }}>🔍</span>
+        <Link href="/crm/customers/new" className="im-btn primary"><Plus size={17} aria-hidden />고객 등록</Link>
+      </header>
+
+      {failed && <p className="im-warn">고객을 불러오지 못했습니다. 새로고침해 주세요.</p>}
+
+      <div className="im-list-tools">
+        <div className="im-search-box">
+          <Search size={18} aria-hidden />
+          <input className="im-input" type="search" enterKeyHint="search" aria-label="고객 검색" placeholder="이름, 연락처" value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
-        <Link href="/crm/customers/new" className="btn btn-primary btn-sm">+ 신규 고객</Link>
-        <Link href="/crm" className="btn btn-secondary btn-sm">← 대시보드</Link>
+        <div className="im-seg three" role="group" aria-label="고객 구분">
+          {([['all', '전체'], ['normal', '일반'], ['db', 'DB']] as const).map(([key, label]) => (
+            <button key={key} type="button" className={kind === key ? 'on' : ''} aria-pressed={kind === key} onClick={() => setKind(key)}>{label}</button>
+          ))}
+        </div>
       </div>
 
-      {/* ── 요약 뱃지 ──────────────────────────────────────── */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', flexShrink: 0 }}>
-        {COLUMNS.map((col) => {
-          const cnt = filtered.filter((c) => c.status === col.key).length
-          if (cnt === 0) return null
-          return (
-            <span key={col.key} style={{ fontSize: 11, fontWeight: 800, padding: '3px 10px', borderRadius: 999, background: col.bg, color: col.color, border: `1px solid ${col.border}` }}>
-              {col.label} {cnt}
-            </span>
-          )
-        })}
-        <span style={{ fontSize: 11, color: '#94a3b8', alignSelf: 'center', marginLeft: 4 }}>총 {filtered.length}명</span>
+      <div className="im-scroll im-phone-only" role="group" aria-label="단계">
+        {STATUSES.map(({ key, label }) => (
+          <button key={key} type="button" className={`im-chip ${current === key ? 'on' : ''}`} aria-pressed={current === key} onClick={() => setPicked(key)}>{label} {countOf(key)}</button>
+        ))}
       </div>
 
-      {/* ── 칸반 그리드 ────────────────────────────────────── */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: `repeat(${COLUMNS.length}, minmax(200px, 1fr))`,
-        gap: 12,
-        flex: 1,
-        overflow: 'auto',
-        paddingBottom: 16,
-        alignItems: 'start',
-      }}>
-        {COLUMNS.map((col) => {
-          const cards = filtered.filter((c) => c.status === col.key)
-          const isOver = dragOver === col.key
+      <div className="im-board">
+        {STATUSES.map(({ key }) => {
+          const cards = visible.filter((c) => c.status === key)
           return (
-            <div
-              key={col.key}
-              onDragOver={(e) => { e.preventDefault(); setDragOver(col.key) }}
+            <section
+              key={key}
+              className={`${current === key ? 'current' : ''}${dragOver === key ? ' over' : ''}`}
+              onDragOver={(event) => { event.preventDefault(); setDragOver(key) }}
               onDragLeave={() => setDragOver(null)}
-              onDrop={() => onDrop(col.key)}
-              style={{
-                borderRadius: 14,
-                background: isOver ? col.bg : '#f8fafc',
-                border: `2px ${isOver ? 'solid' : 'dashed'} ${isOver ? col.border : '#e2e8f0'}`,
-                padding: '12px 10px',
-                transition: 'all .15s',
-                minHeight: 200,
-              }}
+              onDrop={() => { if (dragging) void move(dragging, key) }}
             >
-              {/* 칼럼 헤더 */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12, paddingBottom: 8, borderBottom: `2px solid ${col.border}` }}>
-                <span style={{ fontSize: 12, fontWeight: 900, color: col.color }}>{col.label}</span>
-                <span style={{ fontSize: 11, fontWeight: 700, background: col.color, color: '#fff', borderRadius: 999, padding: '0px 7px', minWidth: 20, textAlign: 'center' }}>
-                  {cards.length}
-                </span>
-              </div>
-
-              {/* 카드 목록 */}
-              <div style={{ display: 'grid', gap: 8 }}>
-                {cards.length === 0 && (
-                  <div style={{ padding: '20px 0', textAlign: 'center', color: '#cbd5e1', fontSize: 12 }}>
-                    {isOver ? '여기에 놓으세요' : '없음'}
-                  </div>
-                )}
-                {cards.map((c) => (
-                  <CustomerCard
-                    key={c.id}
-                    customer={c}
-                    col={col}
-                    isDragging={dragging === c.id}
-                    isSaving={saving === c.id}
-                    onDragStart={() => onDragStart(c)}
-                    onDragEnd={onDragEnd}
-                  />
-                ))}
-              </div>
-            </div>
+              <h2>{COLUMN_LABEL[key]} <span>{cards.length}</span></h2>
+              {cards.length === 0 && <p className="im-hint">{dragOver === key ? '여기에 놓으세요' : '고객이 없습니다'}</p>}
+              {cards.map((c) => (
+                <article key={c.id} draggable aria-busy={saving === c.id} className={dragging === c.id ? 'drag' : ''} onDragStart={() => setDragging(c.id)} onDragEnd={() => { setDragging(null); setDragOver(null) }}>
+                  <Link href={`/crm/customers/${c.id}`}>
+                    <span className="top"><b>{c.name}</b>{c.gender && <small>{c.gender === 'M' ? '남' : '여'}</small>}<KindBadge tags={c.tags} /></span>
+                    <small>{[c.phone, c.monthly_premium ? `월 ${formatWon(c.monthly_premium)}` : ''].filter(Boolean).join(' · ')}</small>
+                    {c.memo && <small className="memo">{c.memo}</small>}
+                    {c.join_date && <small>{c.join_date} 등록 ({Math.max(0, Math.round((Date.now() - new Date(c.join_date).getTime()) / 86_400_000))}일 전)</small>}
+                  </Link>
+                  <select className="im-input" aria-label={`${c.name} 단계 바꾸기`} value={c.status} disabled={saving === c.id} onChange={(event) => void move(c.id, event.target.value)}>
+                    {STATUSES.map((s) => <option key={s.key} value={s.key}>{COLUMN_LABEL[s.key]}</option>)}
+                  </select>
+                </article>
+              ))}
+            </section>
           )
         })}
       </div>
     </div>
-  )
-}
-
-/* ─── 고객 카드 컴포넌트 ─────────────────────────────────── */
-function CustomerCard({ customer: c, col, isDragging, isSaving, onDragStart, onDragEnd }: {
-  customer: Customer
-  col: typeof COLUMNS[0]
-  isDragging: boolean
-  isSaving: boolean
-  onDragStart: () => void
-  onDragEnd: () => void
-}) {
-  const ago = daysAgo(c.join_date)
-  const premium = fmtPremium(c.monthly_premium)
-
-  return (
-    <div
-      draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      style={{
-        background: '#fff',
-        border: `1px solid ${isDragging ? col.color : '#e2e8f0'}`,
-        borderRadius: 12,
-        padding: '11px 12px',
-        cursor: 'grab',
-        opacity: isDragging ? 0.4 : 1,
-        boxShadow: isDragging ? `0 8px 24px ${col.color}40` : '0 1px 3px rgba(0,0,0,.06)',
-        transition: 'all .15s',
-        position: 'relative',
-      }}
-    >
-      {isSaving && (
-        <div style={{ position: 'absolute', top: 8, right: 8 }}>
-          <div style={{ width: 12, height: 12, border: '2px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin .8s linear infinite' }} />
-        </div>
-      )}
-
-      {/* 이름 + 성별 */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-        <div style={{ width: 28, height: 28, borderRadius: '50%', background: col.bg, color: col.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 900, flexShrink: 0 }}>
-          {c.name?.slice(0, 1)}
-        </div>
-        <Link href={`/crm/customers/${c.id}`} style={{ fontSize: 13, fontWeight: 800, color: '#1a2744', textDecoration: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>
-          {c.name}
-        </Link>
-        {c.gender && (
-          <span style={{ fontSize: 10, color: '#94a3b8' }}>{c.gender === 'male' ? '남' : '여'}</span>
-        )}
-      </div>
-
-      {/* 전화번호 */}
-      {c.phone && (
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4 }}>{c.phone}</div>
-      )}
-
-      {/* 월 보험료 */}
-      {premium && (
-        <div style={{ fontSize: 11, fontWeight: 700, color: col.color, marginBottom: 4 }}>₩ {premium}/월</div>
-      )}
-
-      {/* 등록일 */}
-      {c.join_date && (
-        <div style={{ fontSize: 10, color: '#94a3b8' }}>
-          {c.join_date} 등록{ago !== null ? ` (${ago}일 전)` : ''}
-        </div>
-      )}
-
-      {/* 메모 미리보기 */}
-      {c.memo && (
-        <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {c.memo}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/* ─── 페이지 export ──────────────────────────────────────── */
-export default function BoardPage() {
-  return (
-    <Suspense fallback={
-      <div style={{ minHeight: 300, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 28, height: 28, border: '3px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin .8s linear infinite' }} />
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      </div>
-    }>
-      <BoardContent />
-    </Suspense>
   )
 }

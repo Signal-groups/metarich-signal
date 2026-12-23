@@ -88,7 +88,7 @@ function ItemRow({ label, actual, target, status, ratio, isChild }: {
   const pct = ratio !== null ? Math.min(100, Math.round(ratio * 100)) : null
 
   return (
-    <div style={{
+    <div className="cp-bench" style={{
       display: 'grid',
       gridTemplateColumns: '1fr 90px 90px 60px 80px',
       gap: 8, alignItems: 'center',
@@ -180,7 +180,7 @@ export default function BenchmarkSummary({ contracts, onOpenSettings }: {
       <div style={{
         background: 'linear-gradient(135deg, #1a2744 0%, #2d4a8a 100%)',
         padding: '20px 24px',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20,
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 20,
       }}>
         <div>
           <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.55)', fontWeight: 700, letterSpacing: '0.08em', marginBottom: 4 }}>
@@ -212,7 +212,7 @@ export default function BenchmarkSummary({ contracts, onOpenSettings }: {
       </div>
 
       {/* 테이블 헤더 */}
-      <div style={{
+      <div className="cp-bench" style={{
         display: 'grid', gridTemplateColumns: '1fr 90px 90px 60px 80px',
         gap: 8, padding: '10px 12px',
         background: '#f8fafc', borderBottom: '2px solid #e2e8f0',

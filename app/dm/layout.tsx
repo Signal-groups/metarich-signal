@@ -4,6 +4,7 @@ import '../crm/crm.css'
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 export default function DmLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
@@ -50,10 +51,7 @@ export default function DmLayout({ children }: { children: React.ReactNode }) {
 
   if (checking) {
     return (
-      <div style={{ minHeight: '100vh', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 28, height: 28, border: '3px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
-        <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-      </div>
+      <LoadingScreen />
     )
   }
 

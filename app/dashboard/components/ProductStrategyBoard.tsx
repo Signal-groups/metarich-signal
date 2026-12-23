@@ -4,6 +4,8 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react"
 import { supabase } from "../../../lib/supabase"
+import LoadingScreen from "@/app/components/LoadingScreen"
+import { imageSrc, moveEmbeddedImages, removeImages, signImages, uploadImage } from "@/lib/strategyImages"
 
 // ─── 상수 ─────────────────────────────────────────────────────────────────────
 
@@ -23,7 +25,7 @@ type Post = {
   createdAt: string
   createdBy: string
   editedAt?: string
-  images?: string[]    // Supabase Storage public URLs
+  images?: string[]    // 저장소 경로 (예전 글은 data: 주소일 수 있음)
 }
 
 type Props = {
@@ -70,6 +72,7 @@ export default function ProductStrategyBoard({ user }: Props) {
 
   const [posts, setPosts]             = useState<Post[]>([])
   const [loading, setLoading]         = useState(true)
+  const [loadFailed, setLoadFailed]   = useState(false)
   const [filterMonth, setFilterMonth] = useState(currentMonth)
   const [selectedPost, setSelectedPost] = useState<Post | null>(null)
   const [showForm, setShowForm]       = useState(false)
@@ -89,57 +92,56 @@ export default function ProductStrategyBoard({ user }: Props) {
   const months = monthOptions()
 
   // ── 이미지 업로드 ────────────────────────────────────────────────────────────
-  const uploadImages = async (files: FileList): Promise<string[]> => {
-    const urls: string[] = []
-    for (const file of Array.from(files)) {
-      const ext = file.name.split(".").pop() || "jpg"
-      const path = `strategy/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-      const { error } = await supabase.storage.from("team-assets").upload(path, file, { upsert: false })
-      if (error) {
-        // 버킷이 없으면 base64 fallback
-        const b64 = await new Promise<string>((resolve) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(reader.result as string)
-          reader.readAsDataURL(file)
-        })
-        urls.push(b64)
-      } else {
-        const { data: pub } = supabase.storage.from("team-assets").getPublicUrl(path)
-        urls.push(pub.publicUrl)
-      }
-    }
-    return urls
-  }
+  const uploadImages = (files: FileList) => Promise.all(Array.from(files).map(uploadImage))
 
   // ── 로드 ────────────────────────────────────────────────────────────────────
 
+  const loadingRef = useRef(false) // 동시에 두 번 불러오면 이미지가 두 번 옮겨진다
   const loadPosts = useCallback(async () => {
+    if (loadingRef.current) return
+    loadingRef.current = true
     setLoading(true)
     try {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("team_settings")
         .select("value")
         .eq("key", STORAGE_KEY)
         .maybeSingle()
+      if (error) throw error
 
-      if (data?.value) {
-        const parsed: Post[] = typeof data.value === "string"
-          ? JSON.parse(data.value)
-          : data.value
-        setPosts(parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+      let loaded: Post[] = data?.value ? (typeof data.value === "string" ? JSON.parse(data.value) : data.value) : []
+      // 글 안에 이미지가 통째로 들어 있으면 관리자가 열 때 한 번만 저장소로 옮긴다. 실패하면 원본 그대로 둔다.
+      if (isAdmin) {
+        try {
+          const moved = await moveEmbeddedImages(loaded)
+          if (moved) {
+            const { error: saveError } = await supabase.from("team_settings").upsert({ key: STORAGE_KEY, value: JSON.stringify(moved) }, { onConflict: "key" })
+            if (saveError) throw saveError
+            loaded = moved
+          }
+        } catch (e) {
+          console.error("strategy image move error", e)
+        }
       }
+      await signImages(loaded.flatMap(post => post.images || [])).catch(e => console.error("strategy image sign error", e))
+      setPosts(loaded.sort((a, b) => b.createdAt.localeCompare(a.createdAt)))
+      setLoadFailed(false)
     } catch (e) {
       console.error("strategy board load error", e)
+      setLoadFailed(true)
     } finally {
+      loadingRef.current = false
       setLoading(false)
     }
-  }, [])
+  }, [isAdmin])
 
   useEffect(() => { loadPosts() }, [loadPosts])
 
   // ── 저장 (전체 배열 upsert) ──────────────────────────────────────────────────
 
   const savePosts = async (updated: Post[]) => {
+    // 목록을 못 읽은 상태에서 저장하면 기존 글이 모두 지워진다
+    if (loading || loadFailed) throw new Error("기존 글을 불러오지 못해 저장할 수 없습니다. 새로고침해 주세요.")
     const { error } = await supabase
       .from("team_settings")
       .upsert({ key: STORAGE_KEY, value: JSON.stringify(updated) }, { onConflict: "key" })
@@ -245,6 +247,7 @@ export default function ProductStrategyBoard({ user }: Props) {
       const updated = posts.filter(p => p.id !== id)
       await savePosts(updated)
       if (selectedPost?.id === id) setSelectedPost(null)
+      await removeImages(posts.find(p => p.id === id)?.images).catch(() => {})
     } catch (e: any) {
       alert("삭제 중 오류: " + e.message)
     } finally {
@@ -326,21 +329,21 @@ export default function ProductStrategyBoard({ user }: Props) {
               <div
                 key={post.id}
                 onClick={() => setSelectedPost(post)}
-                style={{ cursor: "pointer", background: `linear-gradient(135deg, ${GOLD}22, #fff7e6)`, border: `2px solid ${GOLD}`, borderRadius: 16, padding: "16px 20px", marginBottom: 10, display: "flex", alignItems: "center", gap: 14, transition: "transform 0.15s", boxShadow: `0 4px 20px ${GOLD}20` }}
+                style={{ cursor: "pointer", background: `linear-gradient(135deg, ${GOLD}22, #fff7e6)`, border: `2px solid ${GOLD}`, borderRadius: 16, padding: "16px 20px", marginBottom: 10, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px", transition: "transform 0.15s", boxShadow: `0 4px 20px ${GOLD}20` }}
                 onMouseOver={e => (e.currentTarget.style.transform = "translateY(-2px)")}
                 onMouseOut={e => (e.currentTarget.style.transform = "none")}
               >
                 <div style={{ width: 40, height: 40, borderRadius: "50%", background: GOLD, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                   <span style={{ fontSize: 18 }}>📌</span>
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: "1 1 160px", minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
                     <span style={{ background: GOLD, color: NAVY, fontSize: 10, fontWeight: 900, padding: "2px 8px", borderRadius: 100 }}>공지</span>
                     <span style={{ fontSize: 11, color: "#9A7B3A", fontWeight: 700 }}>{toMonthLabel(post.month)}</span>
                   </div>
                   <p style={{ margin: 0, fontSize: 15, fontWeight: 900, color: NAVY, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{post.title}</p>
                 </div>
-                <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+                <div style={{ display: "flex", gap: 8, flexShrink: 0, marginLeft: "auto" }}>
                   {isAdmin && (
                     <>
                       <button onClick={e => { e.stopPropagation(); handleToggleImportant(post) }} style={{ padding: "5px 10px", borderRadius: 8, border: `1px solid ${GOLD}60`, background: "rgba(201,169,78,0.15)", color: "#9A7B3A", fontSize: 11, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>📌 해제</button>
@@ -386,9 +389,11 @@ export default function ProductStrategyBoard({ user }: Props) {
 
         {/* ── 게시글 목록 ── */}
         {loading ? (
-          <div style={{ textAlign: "center", padding: "60px 0", color: "#9CA3AF" }}>
-            <div style={{ fontSize: 40, marginBottom: 12 }}>📋</div>
-            <p style={{ fontSize: 14, fontWeight: 700 }}>불러오는 중...</p>
+          <LoadingScreen inline message="목록을 불러오고 있습니다" />
+        ) : loadFailed ? (
+          <div role="alert" style={{ textAlign: "center", padding: "40px 24px", background: "#fff", borderRadius: 20, border: "1px solid #E8ECF0" }}>
+            <p style={{ fontSize: 15, fontWeight: 700, color: "#374151", marginBottom: 12 }}>게시물을 불러오지 못했습니다.</p>
+            <button onClick={() => void loadPosts()} style={{ minHeight: 44, padding: "0 20px", borderRadius: 10, border: "1px solid #E8ECF0", background: "#F9FAFB", color: NAVY, fontSize: 13, fontWeight: 900, cursor: "pointer", fontFamily: "inherit" }}>다시 불러오기</button>
           </div>
         ) : monthFiltered.length === 0 ? (
           <div style={{ textAlign: "center", padding: "60px 24px", background: "#fff", borderRadius: 20, border: "1px solid #E8ECF0" }}>
@@ -481,7 +486,7 @@ function PostRow({
         background: hover ? (pinned ? "#FFFBF0" : "#FAFBFF") : "#fff",
         borderRadius: 14, border: pinned ? `1.5px solid ${GOLD}60` : "1px solid #E8ECF0",
         padding: "16px 20px", cursor: "pointer", transition: "all 0.15s",
-        display: "flex", alignItems: "center", gap: 16,
+        display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px 14px",
         boxShadow: hover ? "0 4px 20px rgba(26,39,68,0.08)" : "0 1px 4px rgba(26,39,68,0.04)",
       }}
     >
@@ -494,7 +499,7 @@ function PostRow({
       </div>
 
       {/* 내용 */}
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: "1 1 130px", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
           {pinned && <span style={{ background: GOLD, color: NAVY, fontSize: 10, fontWeight: 900, padding: "2px 7px", borderRadius: 100 }}>중요</span>}
           {post.images && post.images.length > 0 && <span style={{ fontSize: 11, color: "#9CA3AF" }}>🖼 {post.images.length}</span>}
@@ -513,12 +518,12 @@ function PostRow({
       {/* 썸네일 */}
       {post.images && post.images.length > 0 && (
         <div style={{ flexShrink: 0, width: 52, height: 52, borderRadius: 8, overflow: "hidden", border: "1px solid #E8ECF0" }}>
-          <img src={post.images[0]} alt="썸네일" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={imageSrc(post.images[0])} alt="썸네일" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         </div>
       )}
 
       {/* 관리 버튼 */}
-      <div style={{ display: "flex", gap: 6, flexShrink: 0 }} onClick={e => e.stopPropagation()}>
+      <div style={{ display: "flex", gap: 6, flexShrink: 0, marginLeft: "auto" }} onClick={e => e.stopPropagation()}>
         {isAdmin && (
           <>
             <button
@@ -598,7 +603,7 @@ function PostDetailModal({
               {post.images.map((url, i) => (
                 <div key={i} onClick={() => setLightboxImg(url)}
                   style={{ borderRadius: 12, overflow: "hidden", border: "1px solid #E8ECF0", cursor: "zoom-in", background: "#f8f9fa" }}>
-                  <img src={url} alt={`첨부 이미지 ${i + 1}`}
+                  <img src={imageSrc(url)} alt={`첨부 이미지 ${i + 1}`}
                     style={{ width: "100%", height: "auto", display: "block", objectFit: "contain" }} />
                 </div>
               ))}
@@ -637,7 +642,7 @@ function PostDetailModal({
           style={{ position: "absolute", top: 20, right: 20, background: "rgba(255,255,255,0.15)", border: "none", color: "#fff", fontSize: 22, cursor: "pointer", padding: "8px 14px", borderRadius: 10, lineHeight: 1, fontFamily: "inherit" }}>
           ✕
         </button>
-        <img src={lightboxImg} alt="전체 보기"
+        <img src={imageSrc(lightboxImg)} alt="전체 보기"
           onClick={e => e.stopPropagation()}
           style={{ maxWidth: "95vw", maxHeight: "95vh", objectFit: "contain", borderRadius: 10 }} />
       </div>
@@ -751,7 +756,7 @@ function WriteFormModal({
           {/* 이미지 첨부 — 드래그앤드롭 */}
           <div>
             <label style={{ fontSize: 11, fontWeight: 900, color: "#9CA3AF", display: "block", marginBottom: 8 }}>🖼 이미지 첨부 (선택)</label>
-            <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={onImageSelect} style={{ display: "none" }} />
+            <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={onImageSelect} style={{ display: "none" }} />
             {/* 드롭존 */}
             <div
               onDragOver={e => { e.preventDefault(); setDragOver(true) }}
@@ -764,14 +769,14 @@ function WriteFormModal({
               <p style={{ margin: 0, fontSize: 13, fontWeight: 900, color: dragOver ? "#7B5B00" : "#9CA3AF" }}>
                 {uploading ? "업로드 중..." : "이미지를 여기에 드래그하거나 클릭하여 업로드"}
               </p>
-              <p style={{ margin: "4px 0 0", fontSize: 11, color: "#D1D5DB" }}>여러 장 동시 업로드 · JPG, PNG, WEBP</p>
+              <p style={{ margin: "4px 0 0", fontSize: 11, color: "#D1D5DB" }}>여러 장 동시 업로드 · JPG, PNG, WEBP, GIF · 한 장 10MB까지</p>
             </div>
             {/* 미리보기 */}
             {formImages.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
                 {formImages.map((url, i) => (
                   <div key={i} style={{ position: "relative", borderRadius: 10, overflow: "hidden", border: "1px solid #E8ECF0" }}>
-                    <img src={url} alt={`이미지 ${i + 1}`} style={{ width: 100, height: 100, objectFit: "cover", display: "block" }} />
+                    <img src={imageSrc(url)} alt={`이미지 ${i + 1}`} style={{ width: 100, height: 100, objectFit: "cover", display: "block" }} />
                     <button
                       type="button"
                       onClick={() => setFormImages(formImages.filter((_, j) => j !== i))}

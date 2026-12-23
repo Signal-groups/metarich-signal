@@ -1,22 +1,12 @@
-﻿"use client"
+"use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
-import {
-  ClipboardList,
-  Eye,
-  HeartPulse,
-  ImageIcon,
-  ReceiptText,
-  Search,
-  ShieldCheck,
-  Stethoscope,
-  X,
-} from "lucide-react"
-import { COVERAGE_STATS, CoverageStatItem } from "../../../lib/insurance/coverage-stats"
+import { ChevronDown, Download, ImageIcon, Search, X } from "lucide-react"
+import Modal from "../../components/Modal"
+import { COVERAGE_STATS } from "../../../lib/insurance/coverage-stats"
 
 type GuideTabId = "cancer" | "cardio" | "dementia" | "death" | "retirement" | "receipt"
-type Tone = "blue" | "emerald" | "amber" | "rose" | "violet" | "slate"
 
 type GuideStep = {
   id: string
@@ -30,14 +20,12 @@ type GuideStep = {
   coverages: { label: string; body: string }[]
   costMemo: string
   documents: string[]
-  tone: Tone
 }
 
 type GuideTab = {
   id: GuideTabId
   title: string
   label: string
-  icon: string
   lead: string
   message: string
   special: string
@@ -91,15 +79,6 @@ function expandSearchText(value: string) {
   return [base, ...aliases.map((alias) => alias.toLowerCase())]
 }
 
-const toneClass: Record<Tone, string> = {
-  blue: "border-blue-100 bg-blue-50 text-blue-800",
-  emerald: "border-emerald-100 bg-emerald-50 text-emerald-800",
-  amber: "border-amber-100 bg-amber-50 text-amber-800",
-  rose: "border-rose-100 bg-rose-50 text-rose-800",
-  violet: "border-violet-100 bg-violet-50 text-violet-800",
-  slate: "border-slate-200 bg-slate-50 text-slate-700",
-}
-
 const supplementalMaterials = [
   { title: "자동차보험 vs 운전자보험 비교표", image: "/coverage-stats/driver-vs-auto-insurance.png", tags: ["운전자", "자동차", "책임", "벌금", "교통사고"] },
   { title: "아파트 화재보험 vs 일반 화재보험", image: "/coverage-stats/group-personal-fire-insurance-2605.png", tags: ["화재", "아파트", "단체", "개인", "배상"] },
@@ -113,7 +92,6 @@ const tabs: GuideTab[] = [
     id: "cancer",
     title: "암",
     label: "암 치료",
-    icon: "🎗️",
     lead: "검사와 진단 이후 수술, 방사선, 항암약물, 표적·면역치료가 이어질 수 있습니다.",
     message: "암은 한 번 진단받고 끝나는 사건이 아니라, 치료 선택권과 반복 통원 비용을 준비해야 하는 과정입니다.",
     special: "산정특례: 암은 건강보험 급여 본인부담 5%, 적용기간 5년. 비급여, 선별급여, 상급병실, 일부 신의료기술 비용은 별도로 남을 수 있습니다.",
@@ -234,7 +212,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "PET/MRI/유전자 검사는 병원과 급여 기준에 따라 차이가 큽니다. 영수증과 세부내역서를 보면 급여, 비급여, 전액본인부담이 나뉘어 확인됩니다.",
         documents: ["진단서", "조직검사 결과지", "영상검사 결과지", "진료비 영수증", "진료비 세부내역서"],
-        tone: "blue",
       },
       {
         id: "cancer-plan",
@@ -260,7 +237,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "비급여 또는 급여 기준 외 사용 시 표적·면역항암제는 월 수백만 원 이상, 1년 치료 사이클은 수천만 원 단위가 될 수 있습니다. 약제명, 급여 여부, 투약 주기를 병원 견적으로 확인해야 합니다.",
         documents: ["치료계획서", "항암치료확인서", "처방전", "약제비 영수증", "유전자검사 결과지"],
-        tone: "emerald",
       },
       {
         id: "cancer-treatment",
@@ -286,7 +262,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "양성자·중입자 등 입자치료는 급여 여부와 암종에 따라 본인부담 차이가 매우 큽니다. 비급여 선택 시 수천만 원 단위 견적이 나올 수 있어 치료비 담보와 진단비를 분리해서 준비해야 합니다.",
         documents: ["수술확인서", "치료확인서", "입퇴원확인서", "통원확인서", "진료비 세부내역서"],
-        tone: "amber",
       },
     ],
   },
@@ -294,7 +269,6 @@ const tabs: GuideTab[] = [
     id: "cardio",
     title: "뇌/심장",
     label: "뇌·심장 치료",
-    icon: "🫀",
     lead: "응급 진단 이후 시술·수술, 중환자실, 재활, 장기간 간병으로 이어질 수 있습니다.",
     message: "뇌와 심장은 산정특례 기간이 짧고 후유장해·재활 비용이 남기 쉽습니다. 진단비보다 치료 이후 비용까지 준비해야 합니다.",
     special: "산정특례: 뇌혈관질환은 급여 본인부담 5%, 최대 30일(입원). 심장질환은 5%, 최대 30일이며 일부 복잡 선천성 심기형·심장이식은 최대 60일 기준이 있습니다.",
@@ -394,7 +368,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "초기 급여 부담은 산정특례로 줄 수 있지만, 특례 기간이 짧아 이후 재활·간병·추적검사 비용을 따로 봐야 합니다.",
         documents: ["진단서", "응급실 기록", "영상검사 결과지", "시술기록지", "진료비 세부내역서"],
-        tone: "blue",
       },
       {
         id: "cardio-plan",
@@ -420,7 +393,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "치료비는 급여 적용이 많아도 재활, 간병, 상급병실, 보호자 소득공백은 별도 부담으로 남습니다.",
         documents: ["시술확인서", "수술확인서", "입퇴원확인서", "중환자실 확인서", "재활치료 기록"],
-        tone: "emerald",
       },
       {
         id: "cardio-rehab",
@@ -441,7 +413,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "뇌·심장은 급성기 병원비보다 퇴원 후 재활·간병·일상 복귀 비용이 오래 남습니다. 이 비용까지 준비되어야 합니다.",
         documents: ["후유장해진단서", "재활치료 확인서", "장기요양 인정서", "간병비 영수증", "진료비 세부내역서"],
-        tone: "rose",
       },
     ],
   },
@@ -449,7 +420,6 @@ const tabs: GuideTab[] = [
     id: "dementia",
     title: "치매",
     label: "치매·장기요양",
-    icon: "🧠",
     lead: "진단, 장기요양 등급, 재가·시설 이용, 비급여 돌봄비까지 장기간 이어집니다.",
     message: "치매는 치료비보다 돌봄 기간과 가족 부담이 커지는 질환입니다. 국가 지원 이후 남는 비용까지 준비해야 합니다.",
     special: "장기요양은 등급별 급여를 지원하지만 본인부담이 남습니다. 일반 기준으로 재가급여 본인부담 15%, 시설급여 20%이며 식재료비·상급침실료·이미용비 등 비급여는 별도입니다.",
@@ -480,7 +450,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "치매는 진단 직후 큰 수술비보다 장기 돌봄 비용이 누적됩니다. 초기 단계부터 월 부담 구조를 보여주는 것이 중요합니다.",
         documents: ["진단서", "CDR 평가자료", "신경심리검사 결과", "영상검사 결과", "진료비 세부내역서"],
-        tone: "violet",
       },
       {
         id: "dementia-care",
@@ -506,7 +475,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "월 부담은 재가 이용 시 본인부담 15%와 비급여, 시설 이용 시 20%와 식비·간식비·상급침실료 등을 더해 확인합니다. 기관별 실제 견적은 월 수십만 원에서 100만 원 이상까지 차이가 날 수 있습니다.",
         documents: ["장기요양인정서", "표준장기요양이용계획서", "의사소견서", "급여계약서", "기관 이용료 명세서"],
-        tone: "blue",
       },
       {
         id: "dementia-leqembi",
@@ -527,7 +495,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "국내 출시 초기 레켐비는 비급여로 알려졌고, 연간 약값만 2천만 원대 전망 보도가 있었습니다. 실제 비용은 병원, 체중, 투약 주기, 검사 계획, 급여 여부에 따라 확인해야 합니다.",
         documents: ["치매 진단서", "아밀로이드 검사 결과", "MRI 결과", "처방전", "약제비 영수증"],
-        tone: "emerald",
       },
     ],
   },
@@ -535,7 +502,6 @@ const tabs: GuideTab[] = [
     id: "death",
     title: "사망",
     label: "사망보장",
-    icon: "🛡️",
     lead: "사망보장은 남겨질 가족의 생활비, 대출상환, 자녀교육비, 장례비를 준비하는 자금입니다.",
     message: "사망 원인에 따라 받을 수 있는 담보가 달라집니다. 일반사망, 질병사망, 재해사망, 상해사망의 범위를 먼저 확인해야 합니다.",
     special: "일반사망은 질병사망과 재해사망을 포함하는 가장 넓은 구조입니다. 재해사망 안에 상해사망이 포함되는 형태로 이해하면 쉽습니다. 단, 실제 지급은 약관의 재해·상해 정의와 면책 사유에 따라 달라집니다.",
@@ -567,7 +533,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "사망보장은 보험료 비교보다 필요한 금액을 먼저 정해야 합니다. 대출잔액, 자녀교육비, 배우자 생활비, 장례비를 더한 뒤 이미 준비된 자산을 빼면 필요한 사망보험금이 나옵니다.",
         documents: ["사망진단서", "기본증명서", "가족관계증명서", "사고사실확인서", "진료기록"],
-        tone: "slate",
       },
       {
         id: "death-dispute-accident",
@@ -588,7 +553,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "사고 사망 보장만 크게 준비하면 질병 사망이나 약관상 사고 인정이 애매한 경우 공백이 생깁니다. 가족 생활비 목적이면 일반사망 보장이 기본이 됩니다.",
         documents: ["사망진단서", "사고확인서", "경찰서류", "응급실 기록", "부검감정서"],
-        tone: "amber",
       },
       {
         id: "death-dispute-disease",
@@ -609,7 +573,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "가족에게 필요한 돈은 사망 원인과 상관없이 발생합니다. 그래서 사망보장은 일반사망 또는 질병사망 중심으로 기본을 만들고, 사고사망은 추가 보완으로 보는 것이 안정적입니다.",
         documents: ["사망진단서", "진료기록", "검사결과지", "입퇴원확인서", "보험금 청구서류"],
-        tone: "rose",
       },
     ],
   },
@@ -617,7 +580,6 @@ const tabs: GuideTab[] = [
     id: "retirement",
     title: "노후",
     label: "노후 준비",
-    icon: "🌿",
     lead: "오래 사는 기간에는 병원비, 간병비, 생활비, 자녀지원, 부모부양이 함께 발생합니다.",
     message: "노후 준비는 연금만의 문제가 아닙니다. 건강수명 이후의 의료비와 간병비까지 현금 흐름으로 준비해야 합니다.",
     special: "국민연금과 퇴직연금은 생활비의 기본이지만, 의료비·간병비·비급여 치료비·가족부양비를 모두 해결하기에는 부족할 수 있습니다.",
@@ -646,7 +608,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "노후 준비는 총액보다 월 현금 흐름이 중요합니다. 매월 필요한 생활비에서 확정 연금을 빼면 부족한 월 준비금이 나옵니다.",
         documents: ["국민연금 예상연금액", "퇴직연금 내역", "대출잔액", "월 지출표"],
-        tone: "emerald",
       },
       {
         id: "retirement-medical",
@@ -667,7 +628,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "공적지원과 실손으로 줄어드는 부분이 있어도 비급여, 간병, 소득공백은 남습니다. 노후 의료비는 병원비와 생활비를 나눠 준비해야 합니다.",
         documents: ["건강검진 결과", "복용약 내역", "보험증권", "진료비 영수증"],
-        tone: "blue",
       },
       {
         id: "retirement-family",
@@ -688,7 +648,6 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "노후 준비는 나만의 생활비가 아니라 가족에게 전가될 수 있는 비용까지 막는 구조입니다.",
         documents: ["가족 부양 계획", "자산·부채 현황", "보험 수익자 내역", "월 지출표"],
-        tone: "amber",
       },
     ],
   },
@@ -696,7 +655,6 @@ const tabs: GuideTab[] = [
     id: "receipt",
     title: "영수증",
     label: "진료비 영수증",
-    icon: "🧾",
     lead: "객관 자료는 실제 영수증에서 급여, 비급여, 전액본인부담을 나눠 보여줄 때 가장 설득력이 큽니다.",
     message: "나라 지원과 실손이 있어도 비급여·전액본인부담·생활비는 남을 수 있습니다. 실제 서류에서 그 금액이 확인됩니다.",
     special: "개인정보가 보이는 실제 영수증은 반드시 가려야 합니다. 예시는 금액 구조를 보여주는 용도입니다.",
@@ -733,85 +691,84 @@ const tabs: GuideTab[] = [
         ],
         costMemo: "이 정도 준비가 있으면 치료 선택권이 생깁니다. 부족하면 비급여, 전액본인부담, 생활비에서 공백이 생깁니다.",
         documents: ["진료비 영수증", "진료비 세부내역서", "처방전", "약제비 영수증", "입퇴원·통원확인서"],
-        tone: "slate",
       },
     ],
   },
 ]
 
 export default function CoverageStatsPage() {
-  const [selected, setSelected] = useState<CoverageStatItem | null>(null)
-  const [selectedImage, setSelectedImage] = useState<{ title: string; image: string } | null>(null)
+  const [selectedImage, setSelectedImage] = useState<{ title: string; image?: string } | null>(null)
+  const [keyword, setKeyword] = useState("")
+  const [filter, setFilter] = useState<SearchItem["type"] | "all">("all")
   const [activeTab, setActiveTab] = useState<GuideTabId>("cancer")
   const activeGuide = tabs.find((tab) => tab.id === activeTab) || tabs[0]
-  const [activeStepId, setActiveStepId] = useState(activeGuide.steps[0].id)
+  const [activeStepId, setActiveStepId] = useState<string | null>(activeGuide.steps[0].id)
   const [activeCostTabId, setActiveCostTabId] = useState<string | null>(activeGuide.costTabs?.[0]?.id || null)
-  const activeStep = activeGuide.steps.find((step) => step.id === activeStepId) || activeGuide.steps[0]
 
-  const searchItems: SearchItem[] = useMemo(() => {
-    const guideItems = tabs.flatMap((tab) => [
-      ...tab.steps.map((step) => ({
-        id: `step-${tab.id}-${step.id}`,
-        type: "roadmap" as const,
-        title: step.title,
-        subtitle: `${tab.title} 치료과정`,
-        keywords: `${tab.title} ${tab.label} ${step.title} ${step.subtitle} ${step.trigger} ${step.needs.join(" ")} ${step.detail.join(" ")} ${step.coverages.map((coverage) => `${coverage.label} ${coverage.body}`).join(" ")} ${step.costMemo}`,
-        action: () => {
-          changeTab(tab.id)
-          setActiveStepId(step.id)
-        },
-      })),
-      ...tab.images.map((image) => ({
-        id: `image-${tab.id}-${image.image}`,
-        type: image.title.includes("영수증") || image.title.includes("곸닔利") ? ("receipt" as const) : ("image" as const),
-        title: image.title,
-        subtitle: `${tab.title} 자료`,
-        keywords: `${tab.title} ${tab.label} ${image.title} 비용 수술 입원 영수증 산정특례`,
-        action: () => {
-          changeTab(tab.id)
-          setSelectedImage(image)
-        },
-      })),
-      ...(tab.costTabs || []).flatMap((costTab) => {
-        const tabImagePaths = new Set(tab.images.map((image) => image.image))
-        const images = costTab.images || (costTab.image ? [{ title: costTab.title, image: costTab.image }] : [])
-        return images
-          .filter((image) => !tabImagePaths.has(image.image))
-          .map((image) => ({
-            id: `cost-image-${tab.id}-${costTab.id}-${image.image}`,
-            type: image.title.includes("영수증") || image.title.includes("곸닔利") ? ("receipt" as const) : ("image" as const),
-            title: image.title,
-            subtitle: `${tab.title} ${costTab.title} 자료`,
-            keywords: `${tab.title} ${costTab.title} ${image.title} 비용 수술 입원 영수증 산정특례`,
-            action: () => {
-              changeTab(tab.id)
-              setActiveCostTabId(costTab.id)
-              setSelectedImage(image)
-            },
-          }))
-      }),
-    ])
+  const guideItems = tabs.flatMap((tab) => [
+    ...tab.steps.map((step) => ({
+      id: `step-${tab.id}-${step.id}`,
+      type: "roadmap" as const,
+      title: step.title,
+      subtitle: `${tab.title} 치료과정`,
+      keywords: `${tab.title} ${tab.label} ${step.title} ${step.subtitle} ${step.trigger} ${step.needs.join(" ")} ${step.detail.join(" ")} ${step.coverages.map((coverage) => `${coverage.label} ${coverage.body}`).join(" ")} ${step.costMemo}`,
+      action: () => {
+        changeTab(tab.id)
+        setActiveStepId(step.id)
+        setKeyword("")
+        setFilter("all")
+      },
+    })),
+    ...tab.images.map((image) => ({
+      id: `image-${tab.id}-${image.image}`,
+      type: image.title.includes("영수증") ? ("receipt" as const) : ("image" as const),
+      title: image.title,
+      subtitle: `${tab.title} 자료`,
+      keywords: `${tab.title} ${tab.label} ${image.title} 비용 수술 입원 영수증 산정특례`,
+      action: () => {
+        changeTab(tab.id)
+        setSelectedImage(image)
+      },
+    })),
+    ...(tab.costTabs || []).flatMap((costTab) => {
+      const tabImagePaths = new Set(tab.images.map((image) => image.image))
+      const images = costTab.images || (costTab.image ? [{ title: costTab.title, image: costTab.image }] : [])
+      return images
+        .filter((image) => !tabImagePaths.has(image.image))
+        .map((image) => ({
+          id: `cost-image-${tab.id}-${costTab.id}-${image.image}`,
+          type: image.title.includes("영수증") ? ("receipt" as const) : ("image" as const),
+          title: image.title,
+          subtitle: `${tab.title} ${costTab.title} 자료`,
+          keywords: `${tab.title} ${costTab.title} ${image.title} 비용 수술 입원 영수증 산정특례`,
+          action: () => {
+            changeTab(tab.id)
+            setActiveCostTabId(costTab.id)
+            setSelectedImage(image)
+          },
+        }))
+    }),
+  ])
 
-    const statItems = COVERAGE_STATS.map((item) => ({
-      id: `stat-${item.id}`,
-      type: "stat" as const,
-      title: item.title,
-      subtitle: item.tags.join(" / "),
-      keywords: `${item.id} ${item.category} ${item.title} ${item.subtitle} ${item.summary} ${item.talkPoint} ${item.source} ${item.tags.join(" ")}`,
-      action: () => setSelected(item),
-    }))
+  const statItems = COVERAGE_STATS.map((item) => ({
+    id: `stat-${item.id}`,
+    type: "stat" as const,
+    title: item.title,
+    subtitle: item.tags.join(" / "),
+    keywords: `${item.id} ${item.category} ${item.title} ${item.subtitle} ${item.summary} ${item.talkPoint} ${item.source} ${item.tags.join(" ")}`,
+    action: () => setSelectedImage({ title: item.title, image: item.imageUrl }),
+  }))
 
-    const supplementalItems = supplementalMaterials.map((item) => ({
-      id: `supplemental-${item.image}`,
-      type: "material" as const,
-      title: item.title,
-      subtitle: item.tags.join(" / "),
-      keywords: `${item.title} ${item.tags.join(" ")}`,
-      action: () => setSelectedImage(item),
-    }))
+  const supplementalItems = supplementalMaterials.map((item) => ({
+    id: `supplemental-${item.image}`,
+    type: "material" as const,
+    title: item.title,
+    subtitle: item.tags.join(" / "),
+    keywords: `${item.title} ${item.tags.join(" ")}`,
+    action: () => setSelectedImage(item),
+  }))
 
-    return [...guideItems, ...supplementalItems, ...statItems]
-  }, [])
+  const searchItems: SearchItem[] = [...guideItems, ...supplementalItems, ...statItems]
 
   function changeTab(id: GuideTabId) {
     const next = tabs.find((tab) => tab.id === id)
@@ -821,360 +778,183 @@ export default function CoverageStatsPage() {
     setActiveCostTabId(next.costTabs?.[0]?.id || null)
   }
 
+  const terms = expandSearchText(keyword).map(normalizeSearchText).filter(Boolean)
+  const searching = terms.length > 0 || filter !== "all"
+  const found = searching
+    ? searchItems
+        .filter((item) => filter === "all" || item.type === filter)
+        .filter((item) => {
+          if (!terms.length) return true
+          const haystack = normalizeSearchText(`${item.title} ${item.subtitle} ${item.keywords} ${TYPE_LABEL[item.type]}`)
+          return terms.some((term) => haystack.includes(term))
+        })
+    : []
+
   return (
-    <main className="coverage-stats-page min-h-screen bg-[#eef3fb] text-slate-900">
-      <div className="mx-auto max-w-[1500px] px-5 py-6 md:px-8">
-        <header className="mb-5 rounded-2xl bg-[#1f5597] text-white shadow-lg">
-          <div className="flex flex-col gap-4 px-6 py-6 md:flex-row md:items-end md:justify-between">
-            <div>
-              <p className="text-[12px] font-black tracking-[0.2em] text-blue-100">COVERAGE STATISTICS</p>
-              <h1 className="mt-2 text-3xl font-black">보장별 통계 자료</h1>
-              <p className="mt-3 max-w-4xl text-[14px] font-bold leading-7 text-white/80">
-                치료 순서, 필요한 보장, 공적지원과 실손의 한계, 비급여 준비까지 한 화면에서 확인하는 자료입니다.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Link href="/insurance-tools/premium-compare" className="rounded-xl bg-white px-4 py-3 text-[12px] font-black text-[#1f5597] hover:bg-blue-50">
-                보험료 비교
-              </Link>
-              <button onClick={() => window.close()} className="rounded-xl bg-white/10 px-4 py-3 text-[12px] font-black text-white hover:bg-white/20">
-                창 닫기
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <div className="grid gap-5 xl:grid-cols-[360px_1fr]">
-          <SearchSidebar items={searchItems} />
-
-          <div>
-            <ConsultingGuide
-              activeGuide={activeGuide}
-              activeStep={activeStep}
-              onChangeTab={changeTab}
-              onSelectStep={setActiveStepId}
-              onSelectImage={setSelectedImage}
-              activeCostTabId={activeCostTabId}
-              onSelectCostTab={setActiveCostTabId}
-            />
-          </div>
+    <main className="im im-page">
+      <header className="im-page-head">
+        <div>
+          <h1>보장별 통계 자료</h1>
+          <p>치료 순서, 필요한 보장, 공적지원과 실손의 한계, 비급여 준비까지 확인하는 상담 자료입니다.</p>
         </div>
+        <button type="button" className="im-btn" onClick={() => window.close()}>창 닫기</button>
+      </header>
 
-      </div>
+      <section className="im-card">
+        <form className="im-search" onSubmit={(e) => { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur() }}>
+          <div className="im-search-box">
+            <Search size={18} aria-hidden />
+            <input className="im-input" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder={`자료 ${searchItems.length}개 검색 (암, 뇌, 치아)`} aria-label="자료 검색" enterKeyHint="search" />
+            {keyword && <button type="button" className="im-icon-btn" onClick={() => setKeyword("")} aria-label="검색어 지우기"><X size={18} /></button>}
+          </div>
+        </form>
+        <div className="im-scroll tight" role="group" aria-label="자료 종류">
+          {FILTERS.map((option) => (
+            <button key={option.id} type="button" className={`im-chip${filter === option.id ? " on" : ""}`} aria-pressed={filter === option.id} onClick={() => setFilter(option.id)}>{option.label}</button>
+          ))}
+        </div>
+      </section>
 
-      {selected && <PreviewModal item={selected} onClose={() => setSelected(null)} />}
+      {searching ? (
+        <section className="im-stack">
+          <div className="im-result-head"><h2>찾은 자료</h2><span>{found.length}건</span></div>
+          {found.length > 0 ? (
+            <div className="im-found">
+              {found.map((item) => (
+                <button key={item.id} type="button" onClick={item.action}>
+                  <span><b>{item.title}</b><small>{item.subtitle}</small></span>
+                  <span className="im-badge">{TYPE_LABEL[item.type]}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="im-card im-empty"><b>검색 결과가 없습니다</b><p>다른 단어로 찾거나 자료 종류를 전체로 바꿔 보세요.</p></div>
+          )}
+        </section>
+      ) : (
+        <>
+          <nav className="im-tabs" aria-label="보장 주제">
+            {tabs.map((tab) => (
+              <button key={tab.id} type="button" className={activeGuide.id === tab.id ? "on" : ""} aria-pressed={activeGuide.id === tab.id} onClick={() => changeTab(tab.id)}>{tab.title}</button>
+            ))}
+          </nav>
+
+          <section className="im-lead">
+            <h2>{activeGuide.message}</h2>
+            <p>{activeGuide.lead}</p>
+            {activeGuide.id === "cancer" && (
+              <ul>
+                <li><b>보장 범위가 넓어야 합니다.</b> 검사 결과에 따라 치료법이 달라지므로 특정 치료 하나만으로는 부족합니다.</li>
+                <li><b>NGS·조직검사 결과가 필요합니다.</b> 표적·면역항암은 모두에게 적용되는 치료가 아닙니다.</li>
+                <li><b>진단비와 주요치료비가 함께 필요합니다.</b> 산정특례와 실손 이후에도 비급여 치료비와 생활비가 남을 수 있습니다.</li>
+              </ul>
+            )}
+          </section>
+
+          {activeGuide.images.length > 0 && (
+            <section className="im-card">
+              <div className="im-card-head"><h2>고객에게 보여 줄 자료</h2><span className="im-hint">{activeGuide.images.length}장</span></div>
+              <div className="im-files">
+                {activeGuide.images.map((image) => (
+                  <button key={image.image} type="button" onClick={() => setSelectedImage(image)}><ImageIcon size={18} aria-hidden />{image.title}</button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className="im-stack">
+            <div className="im-result-head"><h2>치료 순서와 필요한 보장</h2></div>
+            <div className="im-rows">
+              {activeGuide.steps.map((step, i) => {
+                const open = step.id === activeStepId
+                return (
+                  <article key={step.id} className={`im-row${open ? " open" : ""}`}>
+                    <button type="button" className="im-row-head step" aria-expanded={open} onClick={() => setActiveStepId(open ? null : step.id)}>
+                      <span className="im-type">{i + 1}</span>
+                      <span className="im-row-main"><b>{step.title}</b><small>{step.subtitle}</small></span>
+                      <ChevronDown size={18} className="chev" />
+                    </button>
+                    {open && <StepDetail step={step} special={activeGuide.special} />}
+                  </article>
+                )
+              })}
+            </div>
+          </section>
+
+          {activeGuide.costTabs && (
+            <TreatmentCostTabs tabs={activeGuide.costTabs} activeId={activeCostTabId || activeGuide.costTabs[0].id} onSelect={setActiveCostTabId} onSelectImage={setSelectedImage} />
+          )}
+
+          {activeGuide.specialRows ? (
+            <section className="im-card">
+              <div className="im-card-head"><h2>산정특례 핵심 표</h2></div>
+              <p className="im-hint">{activeGuide.special}</p>
+              <table className="im-table three">
+                <thead><tr><th>구분</th><th>본인부담률</th><th>적용기간</th></tr></thead>
+                <tbody>
+                  {activeGuide.specialRows.map((row) => (
+                    <tr key={row.disease} className={row.highlight ? "strong" : ""}><th>{row.disease}</th><td>{row.burden}</td><td>{row.period}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="im-warn">산정특례는 급여 본인부담을 낮춰주는 제도입니다. 비급여, 선별급여, 전액본인부담, 간병비, 생활비는 별도로 남을 수 있습니다.</p>
+            </section>
+          ) : <p className="im-warn">{activeGuide.special}</p>}
+
+          <Link href="/insurance-tools/premium-compare" className="im-btn">보험료 비교로 이동</Link>
+        </>
+      )}
+
       {selectedImage && <ImageModal item={selectedImage} onClose={() => setSelectedImage(null)} />}
     </main>
   )
 }
 
-function ConsultingGuide({
-  activeGuide,
-  activeStep,
-  onChangeTab,
-  onSelectStep,
-  onSelectImage,
-  activeCostTabId,
-  onSelectCostTab,
-}: {
-  activeGuide: GuideTab
-  activeStep: GuideStep
-  onChangeTab: (id: GuideTabId) => void
-  onSelectStep: (id: string) => void
-  onSelectImage: (item: { title: string; image: string }) => void
-  activeCostTabId: string | null
-  onSelectCostTab: (id: string) => void
-}) {
-  return (
-    <section className="mb-5 overflow-hidden rounded-2xl bg-white shadow-sm">
-      <div className="border-b border-slate-100 p-5">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
-          <div>
-            <p className="text-[12px] font-black tracking-[0.18em] text-[#1f5597]">TREATMENT ROADMAP</p>
-            <h2 className="mt-2 text-2xl font-black text-slate-900">치료 순서와 필요한 보장</h2>
-            <p className="mt-2 max-w-4xl text-[13px] font-bold leading-6 text-slate-500">
-              이런 일이 생기면 어떤 치료가 필요하고, 어떤 보장을 준비해야 하는지 바로 확인할 수 있습니다.
-            </p>
-          </div>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => onChangeTab(tab.id)}
-                className={`min-h-12 rounded-xl border px-3 py-3 text-center transition ${activeGuide.id === tab.id ? "border-[#1f5597] bg-[#1f5597] text-white shadow-md" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"}`}
-              >
-                <span className="whitespace-nowrap text-[13px] font-black">{tab.title}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-5 p-5">
-        <MaterialButtonList items={activeGuide.images} onSelectImage={onSelectImage} />
-
-        <div className="rounded-2xl border border-blue-100 bg-blue-50 p-5">
-          <div className="flex items-start gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white text-2xl">{activeGuide.icon}</div>
-            <div>
-              <p className="text-[12px] font-black text-blue-500">{activeGuide.label}</p>
-              <h3 className="mt-1 text-xl font-black text-slate-900">{activeGuide.message}</h3>
-              <p className="mt-2 text-[13px] font-bold leading-6 text-slate-600">{activeGuide.lead}</p>
-            </div>
-          </div>
-        </div>
-
-        {activeGuide.id === "cancer" && (
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
-              <p className="text-[12px] font-black text-red-500">1순위</p>
-              <p className="mt-1 text-[17px] font-black text-red-800">보장 범위가 넓어야 합니다.</p>
-              <p className="mt-2 text-[12px] font-bold leading-5 text-red-700">검사 결과에 따라 치료법이 달라지므로 특정 치료 하나만으로는 부족합니다.</p>
-            </div>
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-              <p className="text-[12px] font-black text-emerald-500">검사</p>
-              <p className="mt-1 text-[17px] font-black text-emerald-800">NGS·조직검사 결과가 필요합니다.</p>
-              <p className="mt-2 text-[12px] font-bold leading-5 text-emerald-700">표적·면역항암은 모두에게 적용되는 치료가 아닙니다.</p>
-            </div>
-            <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4">
-              <p className="text-[12px] font-black text-amber-500">준비</p>
-              <p className="mt-1 text-[17px] font-black text-amber-800">진단비와 주요치료비가 함께 필요합니다.</p>
-              <p className="mt-2 text-[12px] font-bold leading-5 text-amber-700">산정특례와 실손 이후에도 비급여 치료비와 생활비가 남을 수 있습니다.</p>
-            </div>
-          </div>
-        )}
-
-        <div className="grid gap-3 md:grid-cols-3">
-          {activeGuide.steps.map((step) => (
-            <button
-              key={step.id}
-              onClick={() => onSelectStep(step.id)}
-              className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 hover:shadow-md ${activeStep.id === step.id ? toneClass[step.tone] : "border-slate-200 bg-white text-slate-700"}`}
-            >
-              <p className="text-[15px] font-black">{step.title}</p>
-              <p className="mt-2 text-[12px] font-bold leading-5 opacity-80">{step.subtitle}</p>
-              <div className="mt-3 flex flex-wrap gap-1">
-                {step.needs.slice(0, 3).map((need) => (
-                  <span key={need} className="rounded-full bg-white/75 px-2 py-1 text-[10px] font-black">
-                    {need}
-                  </span>
-                ))}
-              </div>
-            </button>
-          ))}
-        </div>
-
-        <StepDetail step={activeStep} special={activeGuide.special} />
-
-        {activeGuide.costTabs && (
-          <TreatmentCostTabs
-            tabs={activeGuide.costTabs}
-            activeId={activeCostTabId || activeGuide.costTabs[0].id}
-            onSelect={onSelectCostTab}
-            onSelectImage={onSelectImage}
-          />
-        )}
-
-        <SpecialCasePanel guide={activeGuide} />
-      </div>
-    </section>
-  )
+const TYPE_LABEL: Record<SearchItem["type"], string> = {
+  roadmap: "치료과정",
+  cost: "비용",
+  receipt: "영수증",
+  image: "이미지",
+  stat: "통계",
+  material: "추가자료",
 }
-
-function MaterialButtonList({
-  items,
-  onSelectImage,
-}: {
-  items: { title: string; image: string }[]
-  onSelectImage: (item: { title: string; image: string }) => void
-}) {
-  if (items.length === 0) return null
-
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <ImageIcon className="h-5 w-5 text-[#1f5597]" />
-        <h3 className="text-[15px] font-black text-slate-900">상담 자료</h3>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {items.map((item) => (
-          <button
-            key={item.image}
-            onClick={() => onSelectImage(item)}
-            className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-2 text-[12px] font-black text-slate-600 ring-1 ring-slate-200 transition hover:bg-blue-50 hover:text-[#1f5597] hover:ring-blue-200"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            {item.title}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function SearchSidebar({ items }: { items: SearchItem[] }) {
-  const [keyword, setKeyword] = useState("")
-  const [activeFilter, setActiveFilter] = useState<SearchItem["type"] | "all">("all")
-  const queryTerms = expandSearchText(keyword)
-    .map((term) => normalizeSearchText(term))
-    .filter(Boolean)
-  const filterOptions: { id: SearchItem["type"] | "all"; label: string; hint: string }[] = [
-    { id: "all", label: "전체", hint: "모든 자료" },
-    { id: "roadmap", label: "치료과정", hint: "순서·필요보장" },
-    { id: "receipt", label: "영수증", hint: "실제 서류" },
-    { id: "stat", label: "통계", hint: "기존 자료" },
-    { id: "material", label: "추가자료", hint: "운전자·화재 등" },
-    { id: "image", label: "이미지", hint: "팝업 자료" },
-  ]
-  const typeLabel: Record<SearchItem["type"], string> = {
-    roadmap: "치료과정",
-    cost: "비용",
-    receipt: "영수증",
-    image: "이미지 자료",
-    stat: "통계 자료",
-    material: "추가 자료",
-  }
-  const filtered = items
-    .filter((item) => activeFilter === "all" || item.type === activeFilter)
-    .filter((item) => {
-      if (queryTerms.length === 0) return true
-      const haystack = normalizeSearchText(`${item.title} ${item.subtitle} ${item.keywords} ${typeLabel[item.type]}`)
-      return queryTerms.some((term) => haystack.includes(term))
-    })
-    .slice(0, 80)
-  const materialCount = items.length
-
-  return (
-    <aside className="xl:sticky xl:top-5 xl:self-start">
-      <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
-        <div className="border-b border-slate-100 p-5">
-          <p className="text-[12px] font-black tracking-[0.18em] text-[#1f5597]">ALL MATERIALS</p>
-          <h2 className="mt-1 text-xl font-black text-slate-900">전체 자료 검색</h2>
-          <p className="mt-2 text-[12px] font-bold leading-5 text-slate-500">
-            치료과정, 이미지, 영수증, 통계자료, 추가 상담자료까지 이곳에서 한 번에 찾을 수 있습니다.
-          </p>
-          <div className="mt-3 rounded-2xl bg-blue-50 px-4 py-3 text-[12px] font-black text-[#1f5597]">
-            전체 자료 모음 {materialCount}개가 사이드바 검색에 포함되어 있습니다.
-          </div>
-          <label className="mt-4 flex items-center gap-3 rounded-2xl border border-blue-100 bg-blue-50 px-4">
-            <Search className="h-5 w-5 text-[#1f5597]" />
-            <input
-              value={keyword}
-              onChange={(event) => setKeyword(event.target.value)}
-              placeholder="암, 뇌, 심장, 위, 간, 폐, 수술 검색"
-              className="h-12 min-w-0 flex-1 bg-transparent text-[13px] font-bold outline-none"
-            />
-          </label>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            {filterOptions.map((option) => (
-              <button
-                key={option.id}
-                onClick={() => setActiveFilter(option.id)}
-                className={`rounded-xl border px-3 py-2 text-left transition ${
-                  activeFilter === option.id
-                    ? "border-[#1f5597] bg-[#1f5597] text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-blue-50"
-                }`}
-              >
-                <span className="block text-[12px] font-black">{option.label}</span>
-                <span className={`mt-0.5 block text-[10px] font-bold ${activeFilter === option.id ? "text-blue-100" : "text-slate-400"}`}>
-                  {option.hint}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="max-h-[72vh] space-y-2 overflow-y-auto p-3">
-          {filtered.map((item) => (
-            <button
-              key={item.id}
-              onClick={item.action}
-              className="w-full rounded-2xl border border-slate-100 bg-slate-50 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50"
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="rounded-full bg-white px-2 py-1 text-[10px] font-black text-[#1f5597] ring-1 ring-blue-100">
-                  {typeLabel[item.type]}
-                </p>
-                <p className="truncate text-[10px] font-black text-slate-400">{item.subtitle}</p>
-              </div>
-              <p className="mt-1 text-[13px] font-black leading-5 text-slate-900">{item.title}</p>
-            </button>
-          ))}
-          {filtered.length === 0 && (
-            <div className="rounded-2xl bg-slate-50 p-6 text-center text-[12px] font-black text-slate-400">
-              검색 결과가 없습니다.
-            </div>
-          )}
-        </div>
-      </div>
-    </aside>
-  )
-}
+const FILTERS: { id: SearchItem["type"] | "all"; label: string }[] = [
+  { id: "all", label: "전체" },
+  { id: "roadmap", label: "치료과정" },
+  { id: "receipt", label: "영수증" },
+  { id: "stat", label: "통계" },
+  { id: "material", label: "추가자료" },
+  { id: "image", label: "이미지" },
+]
 
 function StepDetail({ step, special }: { step: GuideStep; special: string }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div>
-          <p className="text-[12px] font-black text-[#1f5597]">확인 항목</p>
-          <h3 className="mt-1 text-2xl font-black text-slate-900">{step.detailTitle}</h3>
-          <p className="mt-3 rounded-2xl bg-white p-4 text-[13px] font-bold leading-6 text-slate-600">
-            <b className="text-slate-900">발생 상황:</b> {step.trigger}
-          </p>
-
-          <div className="mt-4 grid gap-3">
-            {step.detail.map((text) => (
-              <div key={text} className="flex gap-3 rounded-2xl bg-white p-4">
-                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#1f5597]" />
-                <p className="text-[13px] font-bold leading-6 text-slate-600">{text}</p>
-              </div>
-            ))}
-          </div>
-
-          {step.treatments && (
-            <div className="mt-4 grid gap-3 md:grid-cols-3">
-              {step.treatments.map((item) => (
-                <div key={item.label} className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
-                  <p className="text-[13px] font-black text-emerald-800">{item.label}</p>
-                  <p className="mt-2 text-[12px] font-bold leading-5 text-emerald-700">{item.body}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-3">
-          <div className={`rounded-2xl border p-4 ${toneClass[step.tone]}`}>
-            <p className="flex items-center gap-2 text-[14px] font-black">
-              <HeartPulse className="h-5 w-5" />
-              필요한 보장
-            </p>
-            <div className="mt-3 space-y-2">
-              {step.coverages.map((coverage) => (
-                <div key={coverage.label} className="rounded-xl bg-white/80 p-3">
-                  <p className="text-[12px] font-black">{coverage.label}</p>
-                  <p className="mt-1 text-[11px] font-bold leading-5 opacity-80">{coverage.body}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <InfoMini icon={<ReceiptText className="h-5 w-5" />} title="비용 확인" body={step.costMemo} />
-          <InfoMini icon={<ClipboardList className="h-5 w-5" />} title="확인 서류" body={step.documents.join(" · ")} />
-          <InfoMini icon={<Stethoscope className="h-5 w-5" />} title="공적지원 한계" body={special} />
-        </div>
+    <div className="im-row-body">
+      <div>
+        <h3>{step.detailTitle}</h3>
+        <p><b>발생 상황</b> {step.trigger}</p>
+        <ul className="im-bullets">{step.detail.map((text) => <li key={text}>{text}</li>)}</ul>
       </div>
+      {step.treatments && (
+        <div>
+          <h3>치료 방법</h3>
+          <dl className="im-terms">{step.treatments.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.body}</dd></div>)}</dl>
+        </div>
+      )}
+      <div>
+        <h3>필요한 보장</h3>
+        <dl className="im-terms">{step.coverages.map((c) => <div key={c.label}><dt>{c.label}</dt><dd>{c.body}</dd></div>)}</dl>
+      </div>
+      <dl className="im-terms">
+        <div><dt>비용 확인</dt><dd>{step.costMemo}</dd></div>
+        <div><dt>확인 서류</dt><dd>{step.documents.join(", ")}</dd></div>
+        <div><dt>공적지원 한계</dt><dd>{special}</dd></div>
+      </dl>
     </div>
   )
 }
 
-function TreatmentCostTabs({
-  tabs,
-  activeId,
-  onSelect,
-  onSelectImage,
-}: {
+function TreatmentCostTabs({ tabs, activeId, onSelect, onSelectImage }: {
   tabs: TreatmentCostTab[]
   activeId: string
   onSelect: (id: string) => void
@@ -1184,121 +964,31 @@ function TreatmentCostTabs({
   const relatedImages = active.images || (active.image ? [{ title: active.title, image: active.image }] : [])
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-      <div className="border-b border-slate-100 p-5">
-        <p className="text-[12px] font-black tracking-[0.18em] text-[#1f5597]">TREATMENT COST</p>
-        <h3 className="mt-1 text-xl font-black text-slate-900">치료행위별 비용 확인</h3>
-        <p className="mt-2 text-[13px] font-bold leading-6 text-slate-500">
-          치료 항목을 누르면 필요한 보장과 예상 비용을 바로 확인할 수 있습니다.
-        </p>
-      </div>
-
-      <div className="grid gap-2 border-b border-slate-100 bg-slate-50 p-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section className="im-card">
+      <div className="im-card-head"><h2>치료별 비용</h2></div>
+      <div className="im-scroll" role="group" aria-label="치료 항목">
         {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => onSelect(tab.id)}
-            className={`rounded-xl px-3 py-3 text-left transition ${active.id === tab.id ? "bg-[#1f5597] text-white shadow-sm" : "bg-white text-slate-600 hover:bg-blue-50"}`}
-          >
-            <p className="text-[13px] font-black">{tab.title}</p>
-            <p className="mt-1 line-clamp-2 text-[11px] font-bold opacity-80">{tab.subtitle}</p>
-          </button>
+          <button key={tab.id} type="button" className={`im-chip${active.id === tab.id ? " on" : ""}`} aria-pressed={active.id === tab.id} onClick={() => onSelect(tab.id)}>{tab.title}</button>
         ))}
       </div>
-
-      <div className="grid gap-4 p-5 lg:grid-cols-[1fr_300px]">
-        <div>
-          <div className="rounded-2xl bg-slate-50 p-5">
-            <p className="text-[12px] font-black text-slate-400">{active.title}</p>
-            <p className="mt-2 text-2xl font-black text-slate-900">{active.cost}</p>
-            <p className="mt-3 text-[13px] font-bold leading-6 text-slate-600">{active.body}</p>
-            <p className="mt-3 rounded-xl bg-white p-3 text-[12px] font-black leading-5 text-[#1f5597]">{active.coverage}</p>
-          </div>
-
-          <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {active.items.map((item) => (
-              <div key={`${active.id}-${item.label}`} className="rounded-2xl border border-slate-200 bg-white p-4">
-                <p className="text-[12px] font-black text-slate-500">{item.label}</p>
-                <p className="mt-1 text-[18px] font-black text-slate-900">{item.value}</p>
-                {item.note && <p className="mt-2 text-[11px] font-bold leading-5 text-slate-500">{item.note}</p>}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {relatedImages.length > 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="mb-3 text-[12px] font-black text-slate-500">관련 자료</p>
-            {relatedImages.map((image) => (
-              <button
-                key={image.image}
-                onClick={() => onSelectImage(image)}
-                className="mb-2 flex w-full items-center justify-between rounded-xl bg-white px-3 py-3 text-left text-[12px] font-black text-slate-700 transition hover:bg-blue-50 hover:text-[#1f5597]"
-              >
-                <span>{image.title}</span>
-                <Eye className="h-4 w-4 shrink-0" />
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-[12px] font-bold leading-6 text-slate-500">
-            이 치료는 병원, 수술명, 급여 기준, 약관상 수술 분류에 따라 금액 차이가 큽니다. 영수증과 세부내역서로 실제 비용을 확인해야 합니다.
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function SpecialCasePanel({ guide }: { guide: GuideTab }) {
-  if (!guide.specialRows) {
-    return (
-      <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-[12px] font-bold leading-6 text-amber-900">
-        {guide.special}
-      </div>
-    )
-  }
-
-  return (
-    <div className="overflow-hidden rounded-2xl border border-amber-200 bg-white">
-      <div className="bg-amber-50 p-4">
-        <p className="text-[13px] font-black text-amber-900">산정특례 핵심 표</p>
-        <p className="mt-1 text-[12px] font-bold leading-5 text-amber-800">{guide.special}</p>
-      </div>
-      <table className="w-full border-t border-amber-100 text-left text-[12px]">
-        <thead className="bg-slate-50 text-slate-500">
-          <tr>
-            <th className="px-4 py-3 font-black">구분</th>
-            <th className="px-4 py-3 font-black">본인부담률</th>
-            <th className="px-4 py-3 font-black">적용기간</th>
-          </tr>
-        </thead>
-        <tbody>
-          {guide.specialRows.map((row) => (
-            <tr key={row.disease} className={row.highlight ? "bg-red-50 text-red-800" : "border-t border-slate-100 text-slate-600"}>
-              <td className="px-4 py-3 font-black">{row.disease}</td>
-              <td className="px-4 py-3 font-black">{row.burden}</td>
-              <td className="px-4 py-3 font-bold">{row.period}</td>
-            </tr>
+      <p className="im-big">{active.cost}</p>
+      <p className="im-text">{active.subtitle} {active.body}</p>
+      <dl className="im-pay">
+        {active.items.map((item) => (
+          <div key={item.label}><dt>{item.label}{item.note && <small>{item.note}</small>}</dt><dd>{item.value}</dd></div>
+        ))}
+      </dl>
+      <p className="im-warn"><b>준비할 보장</b>{active.coverage}</p>
+      {relatedImages.length > 0 ? (
+        <div className="im-files">
+          {relatedImages.map((image) => (
+            <button key={image.image} type="button" onClick={() => onSelectImage(image)}><ImageIcon size={18} aria-hidden />{image.title}</button>
           ))}
-        </tbody>
-      </table>
-      <div className="border-t border-amber-100 bg-amber-50 p-4 text-[11px] font-bold leading-5 text-amber-900">
-        산정특례는 급여 본인부담을 낮춰주는 제도입니다. 비급여, 선별급여, 전액본인부담, 간병비, 생활비는 별도로 남을 수 있습니다.
-      </div>
-    </div>
-  )
-}
-
-function InfoMini({ icon, title, body }: { icon: React.ReactNode; title: string; body: string }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4">
-      <p className="flex items-center gap-2 text-[13px] font-black text-slate-900">
-        <span className="text-[#1f5597]">{icon}</span>
-        {title}
-      </p>
-      <p className="mt-2 text-[12px] font-bold leading-6 text-slate-500">{body}</p>
-    </div>
+        </div>
+      ) : (
+        <p className="im-hint">이 치료는 병원, 수술명, 급여 기준, 약관상 수술 분류에 따라 금액 차이가 큽니다. 영수증과 세부내역서로 실제 비용을 확인해야 합니다.</p>
+      )}
+    </section>
   )
 }
 
@@ -1364,133 +1054,36 @@ async function downloadWithWatermark(imageSrc: string, title: string) {
   link.click()
 }
 
-// ─── 이미지 모달 ─────────────────────────────────────────────────────────────
+// ─── 이미지 팝업 ─────────────────────────────────────────────────────────────
 
-function ImageModal({ item, onClose }: { item: { title: string; image: string }; onClose: () => void }) {
-  const [downloading, setDownloading] = useState(false)
+function ImageModal({ item, onClose }: { item: { title: string; image?: string }; onClose: () => void }) {
+  const [state, setState] = useState<"idle" | "saving" | "error">("idle")
+  const { image, title } = item
 
-  const handleDownload = async () => {
-    setDownloading(true)
-    try {
-      await downloadWithWatermark(item.image, item.title)
-    } catch {
-      alert("이미지 저장 중 오류가 발생했습니다.")
-    } finally {
-      setDownloading(false)
-    }
-  }
-
-  return (
-    <div className="fixed inset-0 z-[220] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <p className="text-[11px] font-black tracking-[0.2em] text-[#1f5597]">IMAGE MATERIAL</p>
-            <h2 className="mt-1 text-xl font-black text-slate-900">{item.title}</h2>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleDownload}
-              disabled={downloading}
-              className="flex items-center gap-2 rounded-xl bg-[#1f5597] px-4 py-2 text-[12px] font-black text-white hover:bg-[#174280] disabled:opacity-60 transition-all"
-              title="워터마크 포함 PNG 저장"
-            >
-              {downloading ? (
-                <>⏳ 저장 중...</>
-              ) : (
-                <><ImageIcon className="h-4 w-4" />📥 이미지 저장</>
-              )}
-            </button>
-            <button onClick={onClose} className="rounded-full bg-slate-900 p-3 text-white hover:bg-slate-700">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-        <div className="overflow-auto bg-slate-100 p-4">
-          <img
-            src={item.image}
-            alt={item.title}
-            className="mx-auto max-h-[78vh] w-auto max-w-full rounded-2xl bg-white object-contain shadow-sm"
-          />
-        </div>
-        <div className="border-t border-slate-100 bg-slate-50 px-5 py-2">
-          <p className="text-[11px] font-bold text-slate-400">
-            💡 이미지 저장 시 <span className="font-black text-[#1f5597]">보험의기준</span> 워터마크가 자동으로 삽입됩니다 (투명도 8%)
-          </p>
-        </div>
-      </div>
-    </div>
+  if (!image) return (
+    <Modal title={title} onClose={onClose}>
+      <div className="im-empty"><b>이미지가 준비되지 않았습니다</b><p>곧 업데이트될 예정입니다.</p></div>
+    </Modal>
   )
-}
-
-function PreviewModal({ item, onClose }: { item: CoverageStatItem; onClose: () => void }) {
-  const [downloading, setDownloading] = useState(false)
 
   const handleDownload = async () => {
-    if (!item.imageUrl) return
-    setDownloading(true)
+    setState("saving")
     try {
-      await downloadWithWatermark(item.imageUrl, item.title)
+      await downloadWithWatermark(image, title)
+      setState("idle")
     } catch {
-      alert("이미지 저장 중 오류가 발생했습니다.")
-    } finally {
-      setDownloading(false)
+      setState("error")
     }
   }
 
   return (
-    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-[2rem] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <p className="text-[11px] font-black tracking-[0.2em] text-[#1f5597]">IMAGE MATERIAL</p>
-            <h2 className="mt-1 text-xl font-black text-slate-900">{item.title}</h2>
-          </div>
-          <div className="flex items-center gap-3">
-            {item.imageUrl && (
-              <button
-                onClick={handleDownload}
-                disabled={downloading}
-                className="flex items-center gap-2 rounded-xl bg-[#1f5597] px-4 py-2 text-[12px] font-black text-white hover:bg-[#174280] disabled:opacity-60 transition-all"
-                title="워터마크 포함 PNG 저장"
-              >
-                {downloading ? (
-                  <>⏳ 저장 중...</>
-                ) : (
-                  <><ImageIcon className="h-4 w-4" />📥 이미지 저장</>
-                )}
-              </button>
-            )}
-            <button onClick={onClose} className="rounded-full bg-slate-900 p-3 text-white hover:bg-slate-700">
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-        </div>
-        <div className="overflow-auto bg-slate-100 p-4">
-          {item.imageUrl ? (
-            <img
-              src={item.imageUrl}
-              alt={item.title}
-              className="mx-auto max-h-[78vh] w-auto max-w-full rounded-2xl bg-white object-contain shadow-sm"
-            />
-          ) : (
-            <div className="grid min-h-[420px] place-items-center rounded-2xl bg-white text-center">
-              <div>
-                <ImageIcon className="mx-auto h-16 w-16 text-[#1f5597]/30" />
-                <p className="mt-4 text-lg font-black text-slate-700">{item.title} 이미지가 준비되지 않았습니다.</p>
-                <p className="mt-2 text-sm text-slate-400">곧 업데이트될 예정입니다.</p>
-              </div>
-            </div>
-          )}
-        </div>
-        {item.imageUrl && (
-          <div className="border-t border-slate-100 bg-slate-50 px-5 py-2">
-            <p className="text-[11px] font-bold text-slate-400">
-              💡 이미지 저장 시 <span className="font-black text-[#1f5597]">보험의기준</span> 워터마크가 자동으로 삽입됩니다 (투명도 8%)
-            </p>
-          </div>
-        )}
+    <Modal wide title={title} onClose={onClose}>
+      <div className="im-figure">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={image} alt={title} />
       </div>
-    </div>
+      <button type="button" className="im-btn primary im-save" onClick={handleDownload} disabled={state === "saving"}><Download size={18} aria-hidden />{state === "saving" ? "저장 중" : "이미지 저장"}</button>
+      <p className="im-hint" role="status">{state === "error" ? "이미지를 저장하지 못했습니다. 잠시 후 다시 시도하세요." : "저장하면 보험의기준 워터마크가 옅게 들어갑니다."}</p>
+    </Modal>
   )
 }

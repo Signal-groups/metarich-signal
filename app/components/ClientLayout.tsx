@@ -4,8 +4,8 @@
  * ClientLayout — 전역 페이지 전환 로더
  *
  * layout.tsx(서버 컴포넌트)에서 children을 감싸서 사용.
- * - 최초 페이지 오픈 시: 1.4초 로딩 애니메이션
- * - router.push 등 경로 변경 시: 0.9초 로딩 애니메이션
+ * - 최초 페이지 오픈 시: 1초 로딩 애니메이션
+ * - router.push 등 경로 변경 시: 0.5초 로딩 애니메이션
  * - 로그인 → 대시보드 이동 등 모든 내부 이동에 적용
  */
 
@@ -66,11 +66,7 @@ export default function ClientLayout({ children }: { children: React.ReactNode }
   return (
     <>
       {/* 로딩 오버레이 — 모든 페이지 위에 고정 */}
-      {loading && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 9999 }}>
-          <LoadingScreen />
-        </div>
-      )}
+      {loading && <LoadingScreen />}
       {/* 페이지 콘텐츠 (로딩 중에도 뒤에서 렌더링됨) */}
       {children}
     </>

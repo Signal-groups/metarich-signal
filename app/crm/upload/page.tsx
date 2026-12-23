@@ -6,6 +6,8 @@ import XLSXStyle from 'xlsx-js-style'
 import { supabase } from '../../../lib/supabase'
 import { blobToDataUrl, deleteLocalFile, getLocalFile, saveLocalFile } from '../../../lib/crmLocalFiles'
 import { fetchUploadAnalyses, mergeAnalysisItems, saveGptsAnalysisToSupabase, CoverageDiffItem } from '../../../lib/crmAnalysisPersistence'
+import { dbSource, isDbCustomer, plainTags, withKind } from '../../../lib/customerKind'
+import { KindField } from '../crmShared'
 import { buildStyledSheet, parseBojangtableSheet } from '../../../lib/coverageExcel'
 
 const CATEGORIES = ['전체', '보장분석', '암', '뇌', '심장', '수술', '간병', '재가', '치매']
@@ -86,6 +88,9 @@ export default function UploadPage() {
   const [excelRows, setExcelRows] = useState<ExcelRow[]>([])
   const [excelMapping, setExcelMapping] = useState<Record<string, string>>({})
   const [importing, setImporting] = useState(false)
+  const [importTags, setImportTags] = useState<string[]>([])
+  const importDb = isDbCustomer(importTags)
+  const importSource = dbSource(importTags)
   const [gptsCode, setGptsCode] = useState('')
   const [gptsError, setGptsError] = useState('')
   const [gptsDiff, setGptsDiff] = useState<CoverageDiffItem[] | null>(null)
@@ -97,7 +102,7 @@ export default function UploadPage() {
       setCurrentUserId(session.user.id)
       const { data } = await supabase
         .from('customers')
-        .select('id, name, phone')
+        .select('id, name, phone, tags')
         .eq('advisor_id', session.user.id)
         .is('deleted_at', null)
         .order('name', { ascending: true })
@@ -364,10 +369,12 @@ export default function UploadPage() {
 
     let created = 0
     let updated = 0
+    let failed = 0
     for (const row of mappedRows) {
       const existing = customers.find((customer) => {
         const samePhone = row.phone && normalizePhone(customer.phone) === normalizePhone(row.phone)
-        const sameName = customer.name && row.name && String(customer.name).trim() === String(row.name).trim()
+        // 이름만 같고 연락처가 다르면 다른 사람이다(덮어쓰기 방지).
+        const sameName = !(row.phone && customer.phone) && customer.name && String(customer.name).trim() === String(row.name).trim()
         return samePhone || sameName
       })
 
@@ -379,33 +386,44 @@ export default function UploadPage() {
         policy_count: row.policy_count,
         status: row.status || 'new',
         consulting_summary: row.consulting_summary || null,
-        tags: row.tags,
-        join_date: new Date().toISOString().slice(0, 10),
+        // 기존 태그는 지우지 않고 더한다. 일반으로 올려도 이미 DB인 고객의 표시는 지우지 않는다.
+        tags: withKind(
+          [...new Set([...plainTags(existing?.tags), ...plainTags(row.tags)])],
+          importDb || isDbCustomer(existing?.tags),
+          (importDb && importSource) || dbSource(existing?.tags),
+        ),
+        ...(existing ? {} : { join_date: new Date().toISOString().slice(0, 10) }),
         deleted_at: null,
         updated_at: new Date().toISOString(),
       }
 
       if (existing?.id) {
-        const { error } = await supabase.from('customers').update(payload).eq('id', existing.id)
-        if (!error) updated += 1
-      } else if (row.phone) {
-        const { error } = await supabase.from('customers').upsert(payload, { onConflict: 'advisor_id,phone' })
-        if (!error) created += 1
+        // 엑셀에 없거나 빈 칸이면 기존 값을 그대로 둔다.
+        const patch: Partial<typeof payload> = { ...payload }
+        if (!row.phone) delete patch.phone
+        if (!row.monthly_premium) delete patch.monthly_premium
+        if (!row.policy_count) delete patch.policy_count
+        if (!row.consulting_summary) delete patch.consulting_summary
+        if (!excelMapping.status) delete patch.status
+        const { error } = await supabase.from('customers').update(patch).eq('id', existing.id)
+        if (error) failed += 1
+        else updated += 1
       } else {
         const { error } = await supabase.from('customers').insert(payload)
-        if (!error) created += 1
+        if (error) failed += 1
+        else created += 1
       }
     }
 
     const { data } = await supabase
       .from('customers')
-      .select('id, name, phone')
+      .select('id, name, phone, tags')
       .eq('advisor_id', session.user.id)
       .is('deleted_at', null)
       .order('name', { ascending: true })
     setCustomers(data || [])
     setImporting(false)
-    alert(`엑셀 반영 완료\n신규 ${created}명 / 업데이트 ${updated}명`)
+    alert(`엑셀 반영 완료\n신규 ${created}명 / 업데이트 ${updated}명${failed ? ` / 저장 못 한 행 ${failed}명` : ''}`)
   }
 
   const applyGptsCode = async () => {
@@ -480,8 +498,8 @@ export default function UploadPage() {
     <>
       <div className="page-header">
         <div>
-          <div className="page-title">업로드 분석</div>
-          <div className="page-subtitle">보험증권, 설명자료, 상담 이미지를 항목별로 정리합니다.</div>
+          <div className="page-title">엑셀·자료 등록</div>
+          <div className="page-subtitle">고객 명단 엑셀을 올리면 일반·DB 고객으로 나눠 등록됩니다. 보험증권과 상담 자료도 정리할 수 있습니다.</div>
         </div>
         <button className="btn btn-secondary btn-sm" onClick={() => setItems([])} disabled={items.length === 0}>목록 초기화</button>
       </div>
@@ -526,7 +544,7 @@ export default function UploadPage() {
             onDragOver={(event) => event.preventDefault()}
           >
             <input ref={inputRef} type="file" multiple hidden accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp,.doc,.docx" onChange={(event) => handleFiles(event.target.files)} />
-            <div className="upload-icon">📁</div>
+            
             <div className="upload-text">파일을 드래그하거나 클릭하여 업로드</div>
             <div className="upload-sub">PDF, Excel, Word, JPG, PNG 지원 · GPTs 보장분석은 고객별 DB에 연결</div>
           </div>
@@ -573,7 +591,7 @@ export default function UploadPage() {
         {gptsDiff && gptsDiff.length > 0 && (
           <div style={{ marginTop: 12, border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', fontSize: 12 }}>
             <div style={{ background: '#f8fafc', padding: '8px 12px', fontWeight: 700, color: '#1e293b', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>📋 보장 변경 감지 결과</span>
+              <span>보장 변경 감지 결과</span>
               <button onClick={() => setGptsDiff(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', fontSize: 14 }}>✕</button>
             </div>
             <div style={{ maxHeight: 240, overflowY: 'auto' }}>
@@ -633,6 +651,7 @@ export default function UploadPage() {
             </div>
           </div>
 
+          <div className="im form-group"><KindField tags={importTags} onChange={setImportTags} /></div>
           <div className="grid-3" style={{ marginBottom: 16 }}>
             {EXCEL_FIELDS.map((field) => (
               <div key={field.key} className="form-group" style={{ marginBottom: 0 }}>
@@ -695,7 +714,7 @@ export default function UploadPage() {
           <div style={{ padding: 38, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>업로드한 자료가 없습니다.</div>
         ) : (
           filteredItems.map((item) => (
-            <div key={item.id} style={{ display: 'grid', gridTemplateColumns: '32px 1.4fr 150px 110px 120px 84px', alignItems: 'center', gap: 12, padding: '14px 20px', borderTop: '1px solid #f1f5f9' }}>
+            <div key={item.id} className="upload-row" style={{ padding: '14px 20px', borderTop: '1px solid #f1f5f9' }}>
               <span style={{ fontSize: 18 }}>{fileIcon(item.name)}</span>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</div>
@@ -790,6 +809,8 @@ function cleanPhone(value: any) {
   const text = String(value ?? '').trim()
   if (!text) return ''
   const digits = text.replace(/[^\d]/g, '')
+  // 엑셀이 맨 앞 0을 지운 번호(1012345678)를 되살린다.
+  if (/^10\d{8}$/.test(digits)) return cleanPhone(`0${digits}`)
   if (digits.length === 11) return `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`
   return text
 }

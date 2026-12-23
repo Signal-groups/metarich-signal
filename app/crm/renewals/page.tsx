@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '../../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 /* ─── 타입 ──────────────────────────────────────────────── */
 interface Customer {
@@ -163,10 +164,7 @@ export default function RenewalsPage() {
 
   if (loading) {
     return (
-      <div style={{ minHeight: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 28, height: 28, border: '3px solid #3b82f6', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin .8s linear infinite' }} />
-        <style>{`@keyframes spin{to{transform:rotate(360deg)}}`}</style>
-      </div>
+      <LoadingScreen />
     )
   }
 
@@ -230,8 +228,8 @@ export default function RenewalsPage() {
       </div>
 
       {/* ── 테이블 ─────────────────────────────────────────── */}
-      <div className="card" style={{ overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="card" style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
               {(['고객명','연락처','🚗 자동차보험 갱신일','D-day','알림','🔄 실손보험 갱신일','세대','알림'] as const).map((h, i) => (

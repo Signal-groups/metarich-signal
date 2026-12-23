@@ -1,4 +1,5 @@
 import "./globals.css"
+import "./ui.css"
 import ClientLayout from "./components/ClientLayout"
 
 export const metadata = {

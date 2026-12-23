@@ -11,6 +11,7 @@ import UserFilters from "./components/UserFilters"
 import UserTable from "./components/UserTable"
 import UsageAnalytics from "./components/UsageAnalytics"
 import { enabled, eventRegisterPatch, eventRevertPatch, getCompanyName, getCompanyType, getHeadquarter, getRank, getServiceLevel, servicePatch, type ServiceLevel, type StaffUser } from "./components/UserRow"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 type CompanyTypeFilter = "all" | "metarich" | "external"
 type ApprovedFilter = "all" | "true" | "false"
@@ -317,6 +318,7 @@ export default function StaffManagementPage() {
       department: company === "external" ? companyName : user.department || "",
       department_name: company === "external" ? companyName : user.department_name || user.department || "",
       team: user.team || "", branch_name: user.branch_name || user.team || "",
+      proposal_access: isApproved && enabled(user.proposal_access),
       ...(isActiveEvent ? { service_level: "event", premium_expires_at: user.premium_expires_at, pre_event_level: user.pre_event_level } : {
         ...servicePayload,
         crm_access: (!isApproved || isGuest) ? false : enabled(servicePayload.crm_access),
@@ -351,7 +353,7 @@ export default function StaffManagementPage() {
     const ids = Array.from(selectedIds)
     const payload = approve
       ? { is_approved: true }
-      : { is_approved: false, crm_access: false, office_access: false, claim_access: false, branding_access: false }
+      : { is_approved: false, crm_access: false, office_access: false, claim_access: false, branding_access: false, proposal_access: false }
     const { error } = await supabase.from("users").update(payload).in("id", ids)
     if (error) { alert("일괄 처리 실패: " + error.message); return }
     setUsers((prev) => prev.map((u) => selectedIds.has(u.id) ? { ...u, ...payload } : u))
@@ -422,9 +424,7 @@ export default function StaffManagementPage() {
   }
 
   if (loading) return (
-    <div className="flex min-h-screen items-center justify-center bg-[#eef3fb]">
-      <div className="h-12 w-12 animate-spin rounded-full border-4 border-[#1a3a6e]/20 border-t-[#1a3a6e]" />
-    </div>
+    <LoadingScreen />
   )
 
   const isMaster = normalizeRole(viewer) === "master"

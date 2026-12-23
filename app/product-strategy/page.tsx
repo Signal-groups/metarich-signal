@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { supabase } from "../../lib/supabase"
 import { isApprovedUser, normalizeRole } from "../../lib/roles"
+import LoadingScreen from "@/app/components/LoadingScreen"
 
 // ─── 타입 ─────────────────────────────────────────────────────────────────────
 
@@ -180,16 +181,7 @@ export default function ProductStrategyStandalonePage() {
 
   if (authLoading) {
     return (
-      <div style={{
-        minHeight: "100vh", background: NAVY,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        fontFamily: "'Pretendard Variable','Pretendard',-apple-system,sans-serif",
-      }}>
-        <div style={{ textAlign: "center", color: "rgba(255,255,255,0.6)" }}>
-          <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>
-          <p style={{ fontSize: 14 }}>인증 확인 중...</p>
-        </div>
-      </div>
+      <LoadingScreen message="접근 권한을 확인하고 있습니다" />
     )
   }
 
@@ -597,12 +589,6 @@ export default function ProductStrategyStandalonePage() {
 
 function LoadingBlock() {
   return (
-    <div style={{
-      background: "white", borderRadius: 16, padding: "80px 24px",
-      border: "1px solid #e4edf5", textAlign: "center",
-    }}>
-      <div style={{ fontSize: 40, marginBottom: 14 }}>📦</div>
-      <p style={{ fontSize: 14, color: "#9ab4c8", fontWeight: 500 }}>이달의 상품전략 불러오는 중...</p>
-    </div>
+    <LoadingScreen inline message="이달의 상품전략을 불러오고 있습니다" />
   )
 }

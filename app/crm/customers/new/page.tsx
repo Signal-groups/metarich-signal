@@ -2,17 +2,9 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { supabase } from '../../../../lib/supabase'
-
-const STATUS_OPTIONS = [
-  { value: 'new', label: '신규' },
-  { value: 'analysis', label: '분석' },
-  { value: 'consulting', label: '상담' },
-  { value: 'proposal', label: '제안' },
-  { value: 'hold', label: '보류' },
-  { value: 'contracted', label: '계약' },
-  { value: 'managing', label: '관리' },
-]
+import { KindField, STATUSES } from '../../crmShared'
 
 const TAGS = ['#암부족', '#뇌심장부족', '#갱신형주의', '#실손점검', '#운전자없음', '#화재점검필요']
 
@@ -20,11 +12,12 @@ export default function NewCustomerPage() {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [duplicate, setDuplicate] = useState<{ id: string; name: string } | null>(null)
   const [form, setForm] = useState({
     name: '',
     phone: '',
     birth_date: '',
-    gender: 'male',
+    gender: 'M',
     address: '',
     occupation: '',
     join_date: new Date().toISOString().slice(0, 10),
@@ -46,6 +39,8 @@ export default function NewCustomerPage() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
+    setError('')
+    setDuplicate(null)
     if (!form.name || !form.phone) {
       setError('이름과 연락처는 필수입니다.')
       return
@@ -80,12 +75,14 @@ export default function NewCustomerPage() {
       updated_at: new Date().toISOString(),
     }
 
-    const { data: existingCustomer, error: findError } = await supabase
+    // 같은 연락처가 여럿이면 지우지 않은 고객을 먼저 본다.
+    const { data: samePhone, error: findError } = await supabase
       .from('customers')
-      .select('id')
+      .select('id, name, deleted_at')
       .eq('advisor_id', session.user.id)
       .eq('phone', phone)
-      .maybeSingle()
+      .order('deleted_at', { ascending: false, nullsFirst: true })
+      .limit(1)
 
     if (findError) {
       setError(getCustomerSaveErrorMessage(findError.message))
@@ -93,8 +90,16 @@ export default function NewCustomerPage() {
       return
     }
 
-    const { error: dbError } = existingCustomer?.id
-      ? await supabase.from('customers').update(payload).eq('id', existingCustomer.id).eq('advisor_id', session.user.id)
+    const existing = samePhone?.[0]
+    if (existing && !existing.deleted_at) {
+      // 새 입력으로 기존 고객의 메모·태그를 덮어쓰지 않는다.
+      setDuplicate({ id: existing.id, name: existing.name })
+      setSaving(false)
+      return
+    }
+
+    const { error: dbError } = existing
+      ? await supabase.from('customers').update(payload).eq('id', existing.id).eq('advisor_id', session.user.id)
       : await supabase.from('customers').insert(payload)
 
     if (dbError) {
@@ -107,100 +112,71 @@ export default function NewCustomerPage() {
   }
 
   return (
-    <>
-      <div className="page-header">
-        <div>
-          <button type="button" className="link" style={{ marginBottom: 8 }} onClick={() => router.back()}>← 뒤로</button>
-          <div className="page-title">고객 등록</div>
-          <div className="page-subtitle">상담과 보장분석에 필요한 기본 정보를 입력합니다.</div>
-        </div>
-      </div>
+    <div className="im im-stack im-narrow">
+      <header className="im-page-head"><h1>고객 등록</h1></header>
 
-      <form onSubmit={handleSubmit} className="card card-p" style={{ maxWidth: 860 }}>
-        {error && (
-          <div className="badge badge-red" style={{ marginBottom: 16, borderRadius: 10, padding: '10px 12px' }}>{error}</div>
-        )}
-
-        <div className="grid-2">
-          <Field label="이름 *">
-            <input className="form-input" value={form.name} onChange={(event) => set('name', event.target.value)} placeholder="고객명" required />
-          </Field>
-          <Field label="연락처 *">
-            <input className="form-input" value={form.phone} onChange={(event) => set('phone', event.target.value)} placeholder="010-0000-0000" required />
-          </Field>
-          <Field label="생년월일">
-            <input type="date" className="form-input" value={form.birth_date} onChange={(event) => set('birth_date', event.target.value)} />
-          </Field>
+      <form onSubmit={handleSubmit} className="im-stack">
+        <section className="im-card im-form">
+          <KindField tags={form.tags} onChange={(tags) => set('tags', tags)} />
+          <Field label="이름 (필수)"><input className="im-input" value={form.name} onChange={(event) => set('name', event.target.value)} autoComplete="off" enterKeyHint="next" required /></Field>
+          <Field label="연락처 (필수)"><input className="im-input" type="tel" value={form.phone} onChange={(event) => set('phone', event.target.value)} placeholder="010-0000-0000" autoComplete="off" required /></Field>
+          <Field label="생년월일"><input type="date" className="im-input" value={form.birth_date} onChange={(event) => set('birth_date', event.target.value)} /></Field>
           <Field label="성별">
-            <select className="form-input" value={form.gender} onChange={(event) => set('gender', event.target.value)}>
-              <option value="male">남성</option>
-              <option value="female">여성</option>
+            <select className="im-input" value={form.gender} onChange={(event) => set('gender', event.target.value)}>
+              <option value="M">남성</option>
+              <option value="F">여성</option>
             </select>
           </Field>
-          <Field label="직업">
-            <input className="form-input" value={form.occupation} onChange={(event) => set('occupation', event.target.value)} placeholder="직업 입력" />
-          </Field>
-          <Field label="등록일">
-            <input type="date" className="form-input" value={form.join_date} onChange={(event) => set('join_date', event.target.value)} />
-          </Field>
-          <Field label="월 보험료">
-            <input type="number" className="form-input" value={form.monthly_premium} onChange={(event) => set('monthly_premium', event.target.value)} placeholder="0" />
-          </Field>
-          <Field label="보험 건수">
-            <input type="number" className="form-input" value={form.policy_count} onChange={(event) => set('policy_count', event.target.value)} placeholder="0" />
-          </Field>
-          <Field label="실손 세대">
-            <input type="number" className="form-input" value={form.indemnity_generation} onChange={(event) => set('indemnity_generation', event.target.value)} placeholder="1~4" />
-          </Field>
-          <Field label="가족 인원">
-            <input type="number" className="form-input" value={form.family_count} onChange={(event) => set('family_count', event.target.value)} placeholder="명" />
-          </Field>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">상태</label>
-          <div className="tab-bar">
-            {STATUS_OPTIONS.map((option) => (
-              <button key={option.value} type="button" className={`tab-btn${form.status === option.value ? ' active' : ''}`} onClick={() => set('status', option.value)}>
-                {option.label}
-              </button>
-            ))}
+          <div className="full">
+            <span className="im-label">상태</span>
+            <div className="im-wrap" role="group" aria-label="상태">
+              {STATUSES.map(({ key, label }) => (
+                <button key={key} type="button" className={`im-chip ${form.status === key ? 'on' : ''}`} aria-pressed={form.status === key} onClick={() => set('status', key)}>{label}</button>
+              ))}
+            </div>
           </div>
-        </div>
+          <Field label="상담 요약" full><textarea rows={3} className="im-input" value={form.consulting_summary} onChange={(event) => set('consulting_summary', event.target.value)} /></Field>
+        </section>
 
-        <Field label="주소">
-          <input className="form-input" value={form.address} onChange={(event) => set('address', event.target.value)} placeholder="주소 입력" />
-        </Field>
-
-        <Field label="상담 요약">
-          <textarea rows={3} className="form-input" value={form.consulting_summary} onChange={(event) => set('consulting_summary', event.target.value)} placeholder="상담 내용 요약" />
-        </Field>
-
-        <Field label="보험 가입 이유">
-          <textarea rows={3} className="form-input" value={form.insurance_reason} onChange={(event) => set('insurance_reason', event.target.value)} placeholder="고객이 보험을 준비하게 된 이유, 걱정되는 부분, 보장 목표 등을 입력하세요." />
-        </Field>
-
-        <div className="form-group">
-          <label className="form-label">태그</label>
-          <div>
-            {TAGS.map((tag) => (
-              <button key={tag} type="button" className={`tag ${form.tags.includes(tag) ? 'tag-cyan' : 'tag-yellow'}`} onClick={() => toggleTag(tag)}>
-                {tag}
-              </button>
-            ))}
+        <details className="im-card im-more-form">
+          <summary>보험·가족 정보 더 적기 <small>나중에 적어도 됩니다</small></summary>
+          <div className="im-form">
+            <Field label="월 보험료 (원)"><input type="number" inputMode="numeric" min={0} className="im-input" value={form.monthly_premium} onChange={(event) => set('monthly_premium', event.target.value)} placeholder="0" /></Field>
+            <Field label="보험 건수"><input type="number" inputMode="numeric" min={0} className="im-input" value={form.policy_count} onChange={(event) => set('policy_count', event.target.value)} placeholder="0" /></Field>
+            <Field label="실손 세대">
+              <select className="im-input" value={form.indemnity_generation} onChange={(event) => set('indemnity_generation', event.target.value)}>
+                <option value="">모름</option>
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}세대</option>)}
+              </select>
+            </Field>
+            <Field label="가족 인원"><input type="number" inputMode="numeric" min={0} className="im-input" value={form.family_count} onChange={(event) => set('family_count', event.target.value)} /></Field>
+            <Field label="직업"><input className="im-input" value={form.occupation} onChange={(event) => set('occupation', event.target.value)} /></Field>
+            <Field label="등록일"><input type="date" className="im-input" value={form.join_date} onChange={(event) => set('join_date', event.target.value)} required /></Field>
+            <Field label="주소" full><input className="im-input" value={form.address} onChange={(event) => set('address', event.target.value)} /></Field>
+            <Field label="보험 가입 이유" full><textarea rows={3} className="im-input" value={form.insurance_reason} onChange={(event) => set('insurance_reason', event.target.value)} placeholder="걱정되는 부분, 보장 목표 등" /></Field>
+            <div className="full">
+              <span className="im-label">태그</span>
+              <div className="im-wrap" role="group" aria-label="태그">
+                {TAGS.map((tag) => (
+                  <button key={tag} type="button" className={`im-chip ${form.tags.includes(tag) ? 'on' : ''}`} aria-pressed={form.tags.includes(tag)} onClick={() => toggleTag(tag)}>{tag}</button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
 
-        <div className="flex gap-12" style={{ paddingTop: 12 }}>
-          <button type="button" onClick={() => router.back()} className="btn btn-secondary" style={{ flex: 1, justifyContent: 'center' }}>
-            취소
-          </button>
-          <button type="submit" disabled={saving} className="btn btn-primary" style={{ flex: 1, justifyContent: 'center', opacity: saving ? 0.5 : 1 }}>
-            {saving ? '저장 중...' : '고객 등록'}
-          </button>
+        {error && <p className="im-warn" role="alert">{error}</p>}
+        {duplicate && (
+          <p className="im-warn" role="alert">
+            이미 등록된 연락처입니다. 기존 기록을 지키기 위해 저장하지 않았습니다. <Link href={`/crm/customers/${duplicate.id}`}>{duplicate.name} 고객 열기</Link>
+          </p>
+        )}
+        <div className="im-two">
+          <button type="button" onClick={() => router.back()} className="im-btn">취소</button>
+          <button type="submit" disabled={saving} className="im-btn primary">{saving ? '저장 중' : '고객 등록'}</button>
         </div>
       </form>
-    </>
+    </div>
   )
 }
 
@@ -222,11 +198,6 @@ function getCustomerSaveErrorMessage(message: string) {
   return message || '고객 등록 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.'
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="form-group">
-      <label className="form-label">{label}</label>
-      {children}
-    </div>
-  )
+function Field({ label, full, children }: { label: string; full?: boolean; children: React.ReactNode }) {
+  return <label className={full ? 'full' : undefined}><span className="im-label">{label}</span>{children}</label>
 }

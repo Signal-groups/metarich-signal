@@ -95,15 +95,15 @@ export const N_SURGERY_DISEASE_DETAILS: NSurgeryDiseaseDetail[] = [
   { company: 'DB손해보험', productName: '119대질병수술비', groupName: '68대생활질환', category: '담낭·담도질환', disease: '담석증 및 담낭·담도질환', code: 'K80-K83', aliases: ['담석', '담낭', '담도'] },
   { company: 'DB손해보험', productName: '119대질병수술비', groupName: '68대생활질환', category: '백내장', disease: '백내장 및 수정체 장애', code: 'H25-H27', aliases: ['백내장', '수정체'] },
   { company: 'DB손해보험', productName: '119대질병수술비', groupName: '특정다빈도4대질병', category: '생식기질환', disease: '생식기질환', code: 'N40-N95', aliases: ['생식기질환', '전립선질환', '자궁질환', '난소질환'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/소화기', category: '백내장', disease: '백내장 및 수정체 장애', code: 'H25-H27', aliases: ['백내장', '수정체'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/소화기', category: '관절염', disease: '감염성·염증성·기타 관절염', code: 'M00-M25', aliases: ['관절염'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/소화기', category: '담낭담도질환', disease: '담낭염 및 담도질환', code: 'K81-K83', aliases: ['담낭', '담도', '담낭염'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1 주요질환', category: '심장질환', disease: '급성 류마티스열부터 기타 심장병', code: 'I00-I52', aliases: ['심장질환', '심근경색', '협심증'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1 주요질환', category: '뇌혈관질환', disease: '뇌혈관질환', code: 'I60-I69', aliases: ['뇌혈관질환', '뇌출혈', '뇌경색'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다3 당뇨/고혈압', category: '당뇨병질환', disease: '당뇨병 및 합병증', code: 'E10-E14', aliases: ['당뇨', '당뇨병'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다3 당뇨/고혈압', category: '고혈압질환', disease: '고혈압질환', code: 'I10-I15', aliases: ['고혈압'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '라4 여성/갑상선', category: '유방의 양성신생물', disease: '유방의 양성 신생물', code: 'D24', aliases: ['유방양성종양', '유방양성신생물'] },
-  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '라4 여성/갑상선', category: '유방의 장애', disease: '유방의 장애', code: 'N60-N64', aliases: ['유방장애'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/기초질환', category: '백내장', disease: '백내장 및 수정체 장애', code: 'H25-H27', aliases: ['백내장', '수정체'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/기초질환', category: '관절염', disease: '감염성·염증성·기타 관절염', code: 'M00-M25', aliases: ['관절염'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '가1 생활/기초질환', category: '담낭담도질환', disease: '담낭염 및 담도질환', code: 'K81-K83', aliases: ['담낭', '담도', '담낭염'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1~다4 중증/만성질환', category: '심장질환', disease: '급성 류마티스열부터 기타 심장병', code: 'I00-I52', aliases: ['심장질환', '심근경색', '협심증'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1~다4 중증/만성질환', category: '뇌혈관질환', disease: '뇌혈관질환', code: 'I60-I69', aliases: ['뇌혈관질환', '뇌출혈', '뇌경색'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1~다4 중증/만성질환', category: '당뇨병질환', disease: '당뇨병 및 합병증', code: 'E10-E14', aliases: ['당뇨', '당뇨병'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '다1~다4 중증/만성질환', category: '고혈압질환', disease: '고혈압질환', code: 'I10-I15', aliases: ['고혈압'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '라1~라4 여성/근골격/갑상선', category: '유방의 양성신생물', disease: '유방의 양성 신생물', code: 'D24', aliases: ['유방양성종양', '유방양성신생물'] },
+  { company: '흥국화재', productName: '신70대 특정질병수술비', groupName: '라1~라4 여성/근골격/갑상선', category: '유방의 장애', disease: '유방의 장애', code: 'N60-N64', aliases: ['유방장애'] },
   { company: '농협손해보험', productName: '144대질병수술비', groupName: '27대질병', category: '결핵', disease: '결핵 및 결핵의 후유증', code: 'A15-A19', aliases: ['결핵'] },
   { company: '농협손해보험', productName: '144대질병수술비', groupName: '27대질병', category: '폐렴', disease: '연쇄알균폐렴증 및 기타 폐렴증', code: 'A40-A41', aliases: ['폐렴', '패혈증'] },
   { company: '농협손해보험', productName: '144대질병수술비', groupName: '27대질병', category: '심장질환', disease: '심장질환', code: 'I00-I52', aliases: ['심장질환', '협심증', '심근경색'] },
@@ -130,10 +130,10 @@ export const N_SURGERY_DISEASE_DETAILS: NSurgeryDiseaseDetail[] = [
   { company: '롯데손해보험', productName: '142대 수술비', groupName: '2대질병', category: '뇌혈관질환', disease: '뇌혈관질환', code: 'I60-I69', aliases: ['뇌혈관질환', '뇌출혈', '뇌경색'] },
   { company: '한화생명', productName: '70대특정질병수술비', groupName: '하부호흡기/폐질환', category: '폐질환', disease: '폐기종·기관지확장증·흉막질환', code: 'J43-J47', aliases: ['폐기종', '기관지확장증', '폐질환', '흉막질환'] },
   { company: '한화생명', productName: '70대특정질병수술비', groupName: '소화기/담낭담도질환', category: '담낭담도질환', disease: '담낭염 및 담도질환', code: 'K81-K83', aliases: ['담낭', '담도', '담낭염'] },
-  { company: '한화생명', productName: '70대특정질병수술비', groupName: '갑상선/내분비질환', category: '갑상선질환', disease: '갑상선질환', code: 'E00-E07', aliases: ['갑상선'] },
-  { company: '한화생명', productName: '70대특정질병수술비', groupName: '비뇨/신장질환', category: '신장 및 요관 결석', disease: '신장 및 요관의 결석', code: 'N20', aliases: ['신장결석', '요관결석', '요로결석'] },
+  { company: '한화생명', productName: '70대특정질병수술비', groupName: '양성신생물/내분비질환', category: '갑상선질환', disease: '갑상선질환', code: 'E00-E07', aliases: ['갑상선'] },
+  { company: '한화생명', productName: '70대특정질병수술비', groupName: '신장/비뇨/유방질환', category: '신장 및 요관 결석', disease: '신장 및 요관의 결석', code: 'N20', aliases: ['신장결석', '요관결석', '요로결석'] },
   { company: '한화생명', productName: '70대특정질병수술비', groupName: '눈/귀/신경질환', category: '안면신경장애', disease: '안면신경장애', code: 'G50-G52', aliases: ['안면신경', '삼차신경'] },
-  { company: '한화생명', productName: '70대특정질병수술비', groupName: '근골격/연조직질환', category: '추간판장애', disease: '추간판장애', code: 'M50-M51', aliases: ['추간판', '디스크', '목디스크', '허리디스크'] },
+  { company: '한화생명', productName: '70대특정질병수술비', groupName: '혈관/근골격/연조직질환', category: '추간판장애', disease: '추간판장애', code: 'M50-M51', aliases: ['추간판', '디스크', '목디스크', '허리디스크'] },
   { company: '삼성생명', productName: '다모은 153대 질병수술보장특약', groupName: '5대 주요기관 질병', category: '뇌혈관질환', disease: '뇌혈관질환', code: 'I60-I69', aliases: ['뇌혈관질환', '뇌출혈', '뇌경색'] },
   { company: '삼성생명', productName: '다모은 153대 질병수술보장특약', groupName: '5대 주요기관 질병', category: '급성심근경색', disease: '급성심근경색', code: 'I21', aliases: ['심근경색', '급성심근경색'] },
   { company: '삼성생명', productName: '다모은 153대 질병수술보장특약', groupName: '5대 주요기관 질병', category: '췌장질환', disease: '췌장질환', code: 'K85-K86', aliases: ['췌장', '췌장질환'] },
@@ -252,6 +252,18 @@ export const N_SURGERY_COVERAGES: NSurgeryCoverage[] = [
     keywords: [...commonDigestiveKeywords, ...commonEyeEarKeywords, ...commonEndocrineUrinaryKeywords, ...commonSpineJointKeywords],
     baseAmount: 200,
   },
+  // 116대는 질병코드 상세만 등록돼 있어 그 자료로 담보를 만든다
+  ...['백내장', '6대질병', '23대질병', '22대질병', '49대질병'].map((groupName): NSurgeryCoverage => {
+    const details = N_SURGERY_DISEASE_DETAILS.filter(d => d.company === 'KB손해보험' && d.groupName === groupName)
+    return {
+      company: 'KB손해보험',
+      productName: '116대질병수술비',
+      groupName,
+      keywords: [...new Set(details.map(d => d.category))],
+      diseaseCodes: details.map(d => d.code),
+      note: '116대 중 일부 질병만 등록된 자료입니다. 나머지는 약관을 확인하세요.',
+    }
+  }),
   {
     company: '메리츠화재',
     productName: '131대질병수술비',
@@ -663,33 +675,51 @@ function normalize(text: string) {
   return text.replace(/\s/g, '').toLowerCase()
 }
 
-function normalizeCode(code: string) {
-  return code.toUpperCase().replace(/\s/g, '')
-}
-
-function compactCode(code: string) {
-  return normalizeCode(code).replace('.', '')
-}
-
-function codeMatchesPattern(itemCode: string, pattern: string) {
-  const normalizedItem = normalizeCode(itemCode)
-  const normalizedPattern = normalizeCode(pattern)
-
-  if (!normalizedPattern.includes('-')) {
-    return normalizedItem === normalizedPattern || normalizedItem.startsWith(`${normalizedPattern}.`)
+/** 질병코드 하나 또는 범위를 0.1 단위 번호 구간으로 바꾼다. 'K64' = K64.0~K64.9, 'S00-T98' = S00.0~T98.9 */
+function codeSpan(pattern: string): [number, number] {
+  const toNumber = (code: string, last: boolean) => {
+    const m = code.trim().toUpperCase().match(/^([A-Z])(\d{2})(?:\.(\d))?/)
+    if (!m) return NaN
+    return m[1].charCodeAt(0) * 1000 + Number(m[2]) * 10 + (m[3] ? Number(m[3]) : last ? 9 : 0)
   }
-
-  const [start, end] = normalizedPattern.split('-')
-  if (!start || !end || start[0] !== end[0] || normalizedItem[0] !== start[0]) return false
-
-  const compactItem = compactCode(normalizedItem)
-  const compactStart = compactCode(start)
-  const compactEnd = compactCode(end)
-  return compactItem >= compactStart && compactItem <= compactEnd
+  const [start, end = start] = pattern.split('-')
+  return [toNumber(start, false), toNumber(end, true)]
 }
 
-function itemMatchesDiseaseCode(item: SurgeryItem, pattern: string) {
-  return item.kcd_codes.some(code => codeMatchesPattern(code, pattern))
+function expandCodes(patterns: string[]): Set<number> {
+  const set = new Set<number>()
+  for (const pattern of patterns) {
+    const [start, end] = codeSpan(pattern)
+    for (let n = start; n <= end; n++) set.add(n)
+  }
+  return set
+}
+
+const COVERAGE_CODES = new Map(N_SURGERY_COVERAGES.map(c => [c, expandCodes(c.diseaseCodes ?? [])]))
+
+/** 수술명에서 '제외'라고 적은 질병. 코드 범위 안에 들어 있어도 연결하지 않는다 */
+const EXCLUDED_CODES: Record<string, string[]> = {
+  's-007': ['J34.2'],            // 비중격 만곡증 제외
+  's-022': ['I83'],              // 하지정맥류 제외
+  's-043': ['K62.3', 'K63.5'],   // 직장탈 제외, 대장용종은 88-3 항목
+  's-088-2': ['K63.5'],          // 대장용종은 88-3 항목
+  's-045': ['N39.3', 'N39.4'],   // 요실금 교정 제외
+}
+
+/** 수술 항목의 질병코드별 번호 목록 (제외 질병을 뺀 것) */
+function getItemCodes(item: SurgeryItem): number[][] {
+  const excluded = expandCodes(EXCLUDED_CODES[item.id] ?? [])
+  return item.kcd_codes.map(code => [...expandCodes([code])].filter(n => !excluded.has(n))).filter(codes => codes.length > 0)
+}
+
+const overlaps = (itemCodes: number[][], pattern: string) => {
+  const [start, end] = codeSpan(pattern)
+  return itemCodes.some(codes => codes.some(n => n >= start && n <= end))
+}
+
+/** 이식 상태(Z94) 등만 있거나 코드가 없는 수술은 원인 질병을 알아야 N대 해당 여부가 정해진다 */
+export function needsCauseDisease(item: SurgeryItem) {
+  return item.kcd_codes.every(code => code.startsWith('Z'))
 }
 
 export function getCoverageBodyParts(coverage: NSurgeryCoverage): string[] {
@@ -697,10 +727,6 @@ export function getCoverageBodyParts(coverage: NSurgeryCoverage): string[] {
   return N_SURGERY_BODY_PARTS
     .filter(part => part.terms.some(term => haystack.includes(normalize(term))))
     .map(part => part.key)
-}
-
-export function getCoverageDisplayAmount(coverage: NSurgeryCoverage, fallbackAmount: number) {
-  return coverage.baseAmount ?? fallbackAmount
 }
 
 function isColonPolypSearch(itemHaystack: string, query?: string) {
@@ -711,21 +737,31 @@ function isColonPolypSearch(itemHaystack: string, query?: string) {
   return isPolypQuery && isPolypItem
 }
 
-export function findNSurgeryCoverages(item: SurgeryItem, query?: string): NSurgeryCoverage[] {
-  const haystack = normalize([
-    item.name,
-    item.category,
-    item.notes ?? '',
-    ...item.kcd_codes,
-    ...item.synonyms,
-  ].join(' '))
+export interface NSurgeryMatch extends NSurgeryCoverage {
+  /** 이 수술과 실제로 겹치는 질병코드 */
+  matchedCodes: string[]
+  /** true: 이 수술의 질병 중 일부만 해당하거나(코드), 코드 자료가 없어 병명으로만 찾은 담보 */
+  partial: boolean
+}
 
+export function findNSurgeryCoverages(item: SurgeryItem, query?: string): NSurgeryMatch[] {
+  const haystack = normalize([item.name, item.category, item.notes ?? '', ...item.kcd_codes, ...item.synonyms].join(' '))
   if (isColonPolypSearch(haystack, query)) return []
 
-  return N_SURGERY_COVERAGES.filter(coverage =>
-    coverage.keywords.some(keyword => haystack.includes(normalize(keyword))) ||
-    coverage.diseaseCodes?.some(code => itemMatchesDiseaseCode(item, code))
-  )
+  const itemCodes = getItemCodes(item)
+  // 병명 비교는 질병코드 자료가 없는 담보에만 쓴다. '(… 제외)' 문구는 빼고, 띄어쓰기는 살려 엉뚱한 단어가 붙지 않게 한다
+  const names = [item.name.replace(/\([^)]*제외[^)]*\)/g, ''), ...item.synonyms].join(' | ').toLowerCase()
+
+  return N_SURGERY_COVERAGES.flatMap((coverage): NSurgeryMatch[] => {
+    if (!coverage.diseaseCodes?.length) {
+      return coverage.keywords.some(keyword => names.includes(keyword.toLowerCase()))
+        ? [{ ...coverage, matchedCodes: [], partial: true }] : []
+    }
+    const matchedCodes = coverage.diseaseCodes.filter(pattern => overlaps(itemCodes, pattern))
+    if (matchedCodes.length === 0) return []
+    const covered = COVERAGE_CODES.get(coverage)!
+    return [{ ...coverage, matchedCodes, partial: !itemCodes.some(codes => codes.every(n => covered.has(n))) }]
+  })
 }
 
 export function matchesNSurgeryText(item: SurgeryItem, query: string): boolean {
@@ -739,31 +775,20 @@ export function matchesNSurgeryText(item: SurgeryItem, query: string): boolean {
     ...item.synonyms,
   ].join(' '))
 
-  return findNSurgeryCoverages(item).some(coverage => {
-    const coverageMetaMatches = [coverage.company, coverage.productName, coverage.groupName, coverage.note ?? '']
-      .some(value => normalize(value).includes(q))
-    const itemKeywordMatches = coverage.keywords
-      .some(keyword => itemHaystack.includes(normalize(keyword)) && normalize(keyword).includes(q))
-    const itemCodeMatches = coverage.diseaseCodes
-      ?.some(code =>
-        itemMatchesDiseaseCode(item, code) &&
-        (normalize(code).includes(q) || item.kcd_codes.some(itemCode => normalize(itemCode).includes(q)))
-      ) ?? false
+  // 질병코드로 찾으면 그 코드를 포함하는 수술만 (예: 'K81' → K80~K83 담낭 수술)
+  if (/^[a-z]\d{2}(\.\d)?$/.test(q)) return overlaps(getItemCodes(item), q)
 
-    return coverageMetaMatches || itemKeywordMatches || itemCodeMatches
-  })
+  // 병명 검색은 담보에 적힌 이름으로도 찾는다 (예: '축농증')
+  if (N_SURGERY_COVERAGES.some(c => c.keywords.some(k => normalize(k).includes(q) && itemHaystack.includes(normalize(k))))) return true
+
+  return findNSurgeryCoverages(item).some(coverage =>
+    // 담보 이름은 '62대'처럼 숫자로 찾을 때만 쓴다. '7대생활질병/치핵' 때문에 '치핵'에 다른 수술이 나오지 않게
+    [coverage.company, coverage.productName, /\d/.test(q) ? coverage.groupName : '']
+      .some(value => normalize(value).includes(q))
+  )
 }
 
 export function getNSurgeryDiseaseDetailsForItem(item: SurgeryItem): NSurgeryDiseaseDetail[] {
-  const itemName = item.name.toLowerCase()
-  const itemSynonyms = item.synonyms.map(s => s.toLowerCase())
-
-  return N_SURGERY_DISEASE_DETAILS.filter(detail => {
-    const codeMatch = item.kcd_codes.some(code => codeMatchesPattern(code, detail.code))
-    const aliasMatch = detail.aliases?.some(alias =>
-      itemName.includes(alias.toLowerCase()) ||
-      itemSynonyms.some(s => s.includes(alias.toLowerCase()))
-    ) ?? false
-    return codeMatch || aliasMatch
-  })
+  const itemCodes = getItemCodes(item)
+  return N_SURGERY_DISEASE_DETAILS.filter(detail => overlaps(itemCodes, detail.code))
 }

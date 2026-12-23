@@ -4,6 +4,7 @@ import { ChangeEvent, DragEvent, useCallback, useEffect, useMemo, useRef, useSta
 import { useRouter } from 'next/navigation'
 import { supabase } from '../../../lib/supabase'
 import { getBranch, getDepartment, isApprovedUser, normalizeRole } from '../../../lib/roles'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 type OutputMode = 'instagram' | 'dm'
 type ImagePosition = 'top' | 'center' | 'bottom'
@@ -313,7 +314,7 @@ export default function ContentStudioPage() {
   }
 
   if (checking) {
-    return <div className="card card-p" style={{ padding: 80, textAlign: 'center', color: '#64748b' }}>사용 권한을 확인하고 있습니다.</div>
+    return <LoadingScreen message="접근 권한을 확인하고 있습니다" />
   }
 
   if (!allowed) {

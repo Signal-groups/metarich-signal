@@ -16,6 +16,7 @@ import {
   CI_TRIGGER_ROW_KEYS,
 } from '../../../lib/coverageAnalysis/clientMapping'
 import { contractsForOutput } from '../../../lib/coverageAnalysis/outputContracts'
+import { useCanPropose } from '../ProAccess'
 import ProSidebar from './ProSidebar'
 import StepIndicator from './StepIndicator'
 import CustomerSelector from './CustomerSelector'
@@ -402,7 +403,7 @@ const STEP_TITLES: Record<number, string> = {
   7: 'STEP 7 — 리모델링',
 }
 function titleByStep(step: number): string {
-  return STEP_TITLES[step] ?? 'COVERAGE ANALYSIS PRO'
+  return STEP_TITLES[step] ?? '보장분석 PRO'
 }
 
 function getStepState(
@@ -971,9 +972,11 @@ function parseGptsJson(raw: string): ProContract[] | null {
 export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?: StepNumber }) {
   const searchParams = useSearchParams()
   const requestedCustomerId = searchParams.get('customerId') || ''
+  const canPropose = useCanPropose()
+  const lastStep: StepNumber = canPropose ? 7 : 6 // 7단계 리모델링(보장제안)은 관리자만
   const draft = useMemo(() => readDraft(), [])
 
-  const [currentStep,  setCurrentStep]  = useState<StepNumber>(initialStep)
+  const [currentStep,  setCurrentStep]  = useState<StepNumber>(Math.min(initialStep, lastStep) as StepNumber)
   const [customer,     setCustomer]     = useState<ProCustomer | undefined>(() => draft?.customer)
   const [contracts,    setContracts]    = useState<ProContract[]>(() => normalizeContractAmounts(draft?.contracts || []))
   const [stepStatus,   setStepStatus]   = useState<Partial<Record<StepNumber, StepStatus>>>(
@@ -1095,7 +1098,8 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
     return { premium, coverageCount, mapped }
   }, [contracts])
 
-  const moveStep = (step: StepNumber) => {
+  const moveStep = (target: StepNumber) => {
+    const step = Math.min(target, lastStep) as StepNumber
     setCurrentStep(step)
     if (typeof window !== 'undefined') {
       window.history.replaceState(null, '', `/coverage-pro/local/step-${step}`)
@@ -1103,7 +1107,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
   }
 
   const nextStep = () => {
-    const next = Math.min(7, currentStep + 1) as StepNumber
+    const next = Math.min(lastStep, currentStep + 1) as StepNumber
     setStepStatus((prev) => ({
       ...prev,
       [currentStep]: getStepState(currentStep, customer ?? null, contracts),
@@ -1253,7 +1257,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
   }
 
   const openProposalGenerator = () => {
-    if (typeof window === 'undefined') return
+    if (typeof window === 'undefined' || !canPropose) return
     const proposalContracts = proposal.addContracts.length > 0
       ? proposal.addContracts
       : contracts.filter((contract) => !proposal.removeContractIds.includes(contract.id))
@@ -1307,7 +1311,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
           {/* ── 상단 헤더 ── */}
           <div className="coverage-pro-top">
             <div>
-              <div className="coverage-pro-kicker">COVERAGE ANALYSIS PRO</div>
+              <div className="coverage-pro-kicker">보장분석 PRO</div>
               <div className="coverage-pro-title">{titleByStep(currentStep)}</div>
               <div className="coverage-pro-subtitle">
                 {customer
@@ -1325,7 +1329,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                 </span>
               )}
               <div className="coverage-pro-actions">
-                {currentStep >= 5 && (
+                {canPropose && currentStep >= 5 && (
                   <button
                     type="button"
                     className="coverage-pro-btn"
@@ -1338,10 +1342,10 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                   onClick={() => moveStep(Math.max(1, currentStep - 1) as StepNumber)}
                   disabled={currentStep === 1}
                 >이전</button>
-                <button
+                {(canPropose || currentStep < lastStep) && <button
                   type="button" className="coverage-pro-btn primary"
                   onClick={nextStep}
-                >{currentStep === 7 ? '리모델링 완료' : '다음 단계'}</button>
+                >{currentStep === 7 ? '리모델링 완료' : '다음 단계'}</button>}
               </div>
             </div>
           </div>
@@ -1488,7 +1492,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                     {jsonWarnings.length > 0 && (
                       <div style={{ background: '#fff3cd', border: '1px solid #ffc107', borderRadius: 8, padding: '12px 16px', marginTop: 10 }}>
                         <div style={{ fontWeight: 700, color: '#856404', marginBottom: 8, fontSize: 13 }}>
-                          ⚠️ GPTs 데이터 불일치 감지 ({jsonWarnings.length}개 항목) — 담보가 누락됐을 수 있습니다
+                          GPTs 데이터 불일치 감지 ({jsonWarnings.length}개 항목) — 담보가 누락됐을 수 있습니다
                         </div>
                         {jsonWarnings.map((w, i) => (
                           <div key={i} style={{ fontSize: 12, color: '#6c5700', marginTop: 4 }}>• {w}</div>
@@ -1504,7 +1508,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                           <button type="button" className="coverage-pro-btn primary"
                             style={{ background: '#10b981', border: 'none' }}
                             onClick={() => handleJsonApply(true)}>
-                            ✅ 2차 추가 — 계약 누적
+                            2차 추가 — 계약 누적
                           </button>
                           <button type="button" className="coverage-pro-btn"
                             onClick={() => { setBatchPhase('idle'); setShowJsonPaste(false); setJsonText(''); setJsonError('') }}>
@@ -1604,7 +1608,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                       padding: '10px 14px', marginBottom: 10,
                     }}>
                       <div style={{ fontSize: 13, fontWeight: 900, color: '#065f46' }}>
-                        ✅ 1차 JSON 입력 완료 ({contracts.length}건)
+                        1차 JSON 입력 완료 ({contracts.length}건)
                       </div>
                       <div style={{ fontSize: 12, color: '#047857', marginTop: 2 }}>
                         GPTs 2차 JSON을 붙여넣고 &quot;2차 추가&quot;를 클릭하세요.
@@ -1621,7 +1625,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                   {jsonWarnings.length > 0 && (
                     <div style={{ background: '#fff3cd', border: '1px solid #ffc107', borderRadius: 8, padding: '12px 16px', marginTop: 10 }}>
                       <div style={{ fontWeight: 700, color: '#856404', marginBottom: 8, fontSize: 13 }}>
-                        ⚠️ GPTs 데이터 불일치 감지 ({jsonWarnings.length}개 항목) — 담보가 누락됐을 수 있습니다
+                        GPTs 데이터 불일치 감지 ({jsonWarnings.length}개 항목) — 담보가 누락됐을 수 있습니다
                       </div>
                       {jsonWarnings.map((w, i) => (
                         <div key={i} style={{ fontSize: 12, color: '#6c5700', marginTop: 4 }}>• {w}</div>
@@ -1637,7 +1641,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                         <button type="button" className="coverage-pro-btn primary"
                           style={{ background: '#10b981', border: 'none' }}
                           onClick={() => handleJsonApply(true)}>
-                          ✅ 2차 추가
+                          2차 추가
                         </button>
                         <button type="button" className="coverage-pro-btn"
                           onClick={() => { setBatchPhase('idle'); setShowJsonPaste(false); setJsonText('') }}>
@@ -1673,7 +1677,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
           {/* ══════════════ STEP 6 — 출력 · 저장 ════════════════════ */}
           {currentStep === 6 && (
             <div style={{ display: 'grid', gap: 24 }}>
-              <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e0e7ef', padding: '28px 32px', boxShadow: '0 2px 12px rgba(16,32,58,0.05)' }}>
+              <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e0e7ef', padding: 'clamp(16px, 4vw, 28px)', boxShadow: '0 2px 12px rgba(16,32,58,0.05)' }}>
                 <div style={{ fontSize: 18, fontWeight: 900, color: '#10203a', marginBottom: 6 }}>출력 · 다운로드</div>
                 <div style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
                   분석이 완료됐습니다. PDF 또는 엑셀로 다운로드하세요.
@@ -1688,7 +1692,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                     customerBirth={customer?.birth}
                     contracts={contracts}
                     outputType="key_pdf"
-                    proposal={proposal}
+                    proposal={canPropose ? proposal : undefined}
                     advisorInfo={advisorInfo}
                   />
                   <PdfExportBtn
@@ -1696,21 +1700,21 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                     customerBirth={customer?.birth}
                     contracts={contracts}
                     outputType="full_pdf"
-                    proposal={proposal}
+                    proposal={canPropose ? proposal : undefined}
                     advisorInfo={advisorInfo}
                   />
                 </div>
               </div>
 
               {/* ── 고객관리 CRM 저장 ─────────────────────────────────── */}
-              <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e0e7ef', padding: '24px 32px', boxShadow: '0 2px 12px rgba(16,32,58,0.05)' }}>
+              <div style={{ background: '#fff', borderRadius: 16, border: '1px solid #e0e7ef', padding: 'clamp(16px, 4vw, 28px)', boxShadow: '0 2px 12px rgba(16,32,58,0.05)' }}>
                 <div style={{ fontSize: 15, fontWeight: 800, color: '#10203a', marginBottom: 6 }}>고객관리 CRM 저장</div>
                 <div style={{ fontSize: 13, color: '#64748b', marginBottom: 16 }}>
                   분석 결과를 고객관리 CRM에 저장하면 보장현황 카드, PDF 리포트에 자동으로 반영됩니다.
                 </div>
                 {!customer?.id ? (
                   <div style={{ fontSize: 13, color: '#94a3b8', background: '#f8fafc', borderRadius: 10, padding: '12px 16px' }}>
-                    ⚠️ 고객이 선택되지 않았습니다. 1단계에서 CRM 고객을 선택하거나 신규 등록하세요.
+                    고객이 선택되지 않았습니다. 1단계에서 CRM 고객을 선택하거나 신규 등록하세요.
                   </div>
                 ) : (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -1743,7 +1747,7 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                       {crmSyncStatus === 'syncing' && (
                         <span style={{ width: 14, height: 14, border: '2px solid rgba(255,255,255,.4)', borderTopColor: '#fff', borderRadius: '50%', display: 'inline-block', animation: 'spin 0.7s linear infinite' }} />
                       )}
-                      {crmSyncStatus === 'done' ? '✓ CRM 저장 완료' : crmSyncStatus === 'error' ? '⚠️ 저장 실패' : '📂 고객관리 CRM에 저장'}
+                      {crmSyncStatus === 'done' ? '✓ CRM 저장 완료' : crmSyncStatus === 'error' ? '저장 실패' : '고객관리 CRM에 저장'}
                     </button>
                     {crmSyncStatus === 'done' && customer?.id && (
                       <button
@@ -1769,9 +1773,9 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
 
               <BenchmarkSummary contracts={contracts} />
 
-              {/* ── 리모델링 안내 ─────────────────────────────────────── */}
-              <div style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #e8f4fd 100%)', borderRadius: 16, border: '1px solid #c7d8f0', padding: '22px 28px' }}>
-                <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2744', marginBottom: 6 }}>🔄 리모델링 제안이 필요하신가요?</div>
+              {/* ── 리모델링 안내 (관리자만) ─────────────────────────── */}
+              {canPropose && <div style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #e8f4fd 100%)', borderRadius: 16, border: '1px solid #c7d8f0', padding: '22px 28px' }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: '#1a2744', marginBottom: 6 }}>리모델링 제안이 필요하신가요?</div>
                 <div style={{ fontSize: 13, color: '#4b6080', marginBottom: 14 }}>
                   해지할 상품을 선택하고 새 상품을 추가해 이전·이후 보장을 비교할 수 있습니다.<br/>
                   리모델링 완료 후 CRM에 제안 이력으로 저장됩니다.
@@ -1783,12 +1787,12 @@ export default function CoverageProWorkspace({ initialStep = 1 }: { initialStep?
                 >
                   리모델링 시작 →
                 </button>
-              </div>
+              </div>}
             </div>
           )}
 
           {/* ══════════════ STEP 7 — 리모델링 ════════════════════════ */}
-          {currentStep === 7 && (
+          {canPropose && currentStep === 7 && (
             <RemodelComparison
               contracts={contracts}
               proposal={proposal}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase } from '../../lib/supabase'
+import LoadingScreen from '@/app/components/LoadingScreen'
 
 // ── 증상 칩 ──────────────────────────────────────────────────────────────────
 const SYMPTOM_CHIPS = [
@@ -133,7 +134,7 @@ function MobileContent() {
       // URL 파라미터로 고객 자동 선택
       const cid = searchParams.get('customerId')
       if (cid) {
-        supabase.from('customers').select('id, name, phone, birth_date, status, sales_stage, notes, gender')
+        supabase.from('customers').select('id, name, phone, birth_date, status, sales_stage, notes:consulting_summary, gender')
           .eq('id', cid).maybeSingle()
           .then(({ data }) => {
             if (data) {
@@ -219,7 +220,7 @@ function MobileContent() {
     setEditSearching(true)
     const { data } = await supabase
       .from('customers')
-      .select('id, name, phone, birth_date, status, sales_stage, notes, gender')
+      .select('id, name, phone, birth_date, status, sales_stage, notes:consulting_summary, gender')
       .ilike('name', `%${q}%`)
       .is('deleted_at', null)
       .limit(8)
@@ -252,16 +253,17 @@ function MobileContent() {
   const saveEdit = async () => {
     if (!editTarget) return
     setEditSaving(true)
-    await supabase.from('customers').update({
+    const { error } = await supabase.from('customers').update({
       name:        editForm.name,
       phone:       editForm.phone,
       status:      editForm.status,
       sales_stage: editForm.sales_stage,
-      notes:       editForm.notes,
+      consulting_summary: editForm.notes || null,
       birth_date:  editForm.birth_date || null,
       updated_at:  new Date().toISOString(),
     }).eq('id', editTarget.id)
     setEditSaving(false)
+    if (error) { alert('저장하지 못했습니다. 연락처가 다른 고객과 겹치지 않는지 확인해 주세요.'); return }
     setEditSaved(true)
     setEditTarget((prev: any) => ({ ...prev, ...editForm }))
     // 보장 탭에서 같은 고객 선택돼 있으면 업데이트
@@ -723,10 +725,7 @@ function MobileContent() {
 export default function MobileCoverageLookup() {
   return (
     <Suspense fallback={
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', background: '#f5f2ed', flexDirection: 'column', gap: 12 }}>
-        <div style={{ width: 32, height: 32, border: '3px solid #e5e7eb', borderTopColor: '#1a2744', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
-        <div style={{ fontSize: 14, color: '#9ca3af', fontFamily: 'system-ui' }}>로딩 중...</div>
-      </div>
+      <LoadingScreen />
     }>
       <MobileContent />
     </Suspense>

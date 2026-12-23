@@ -164,7 +164,7 @@ export default function AnalysisChart({ contracts }: { contracts: ProContract[] 
       {/* 주요 보장 레이더 차트 */}
       <div className="coverage-pro-card coverage-pro-card-pad">
         <div className="coverage-pro-section-title">주요 보장 현황</div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'center' }}>
+        <div className="cp-one" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24, alignItems: 'center' }}>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <RadarChart items={radarData} />
           </div>
@@ -298,7 +298,7 @@ function CoverageDetailGrid({ contracts }: { contracts: ProContract[] }) {
   return (
     <div className="coverage-pro-card coverage-pro-card-pad">
       <div className="coverage-pro-section-title" style={{ marginBottom: 14 }}>보장 상세 현황</div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
+      <div className="cp-one cp-detail" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
         {/* 암 */}
         <div style={cellStyle}>
           <ColHdr dot="#B03A2E" label="암 (Cancer)" />
